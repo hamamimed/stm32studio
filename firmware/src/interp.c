@@ -1,0 +1,719 @@
+/* interp.c — STM32 Studio : réception, stockage et exécution des programmes du studio
+ *
+ * Protocole (texte, lignes terminées par \n) — PC -> carte :
+ *   @P BEGIN                 début d'un programme
+ *   C|cycle_ms|couleur_fond
+ *   W|idx|type|x|y|w|h|couleur|police|min|max|valeur|coche|texte
+ *   B|id|TYPE|src0,src1,..|n0|n1|n2|n3|s1|s2      (src = "id.k" ou "=valeur", ordre déjà trié)
+ *   @P END somme             somme = somme des octets des lignes (avec \n) modulo 65536
+ *   @S id valeur             modifie une constante en direct
+ *   @R / @X                  marche / arrêt de la logique
+ *   @E                       efface le programme en flash
+ *   @?                       informations (+ ligne @NET avec l'adresse IP)
+ *   @IP a.b.c.d [masque] [gw] adresse IP fixe (sinon DHCP)
+ *   @AC 1|0 [gain]           capture micros vers le studio (trames binaires 'A')
+ *   @F...                    explorateur microSD (voir sdfs.c)
+ * Carte -> PC :
+ *   @I ...  info   @OK ...  @ERR ...  @W ... avertissement
+ *   @D id.k=v id.k=v ...     valeurs des sorties (debug live)
+ *   tout autre texte : blocs "Écrire série" */
+#include "main.h"
+#include "lvgl.h"
+#include "expr.h"
+#include <string.h>
+#include <stdlib.h>
+#include <math.h>
+
+#define PROG_MAX     32768u
+#define MAXB         200
+#define MAXW         64
+#define FLASH_PROG   0x080C0000u
+#define PROG_MAGIC   0x31505453u   /* "STP1" */
+#define DEBUG_MS     100u
+#define DEBUG_PER    28
+
+/* ---------------- types de blocs ---------------- */
+#define TYPES(X) \
+  X(CONST,0,1) X(USER_BTN,0,1) X(DIN,0,1) X(ADC,0,1) X(HMI_BTN,0,1) X(HMI_SLIDER,0,1) X(HMI_SWITCH,0,1) \
+  X(AND,2,1) X(OR,2,1) X(XOR,2,1) X(NOT,1,1) X(SR,2,1) X(RTRIG,1,1) X(FTRIG,1,1) \
+  X(TON,1,2) X(TOF,1,2) X(TP,1,2) X(CLOCK,1,1) X(CTU,2,2) X(CTD,2,2) \
+  X(GT,2,1) X(LT,2,1) X(GE,2,1) X(EQ,2,1) X(ADD,2,1) X(SUB,2,1) X(MUL,2,1) X(DIV,2,1) \
+  X(SCALE,1,1) X(LIMIT,1,1) X(SEL,3,1) \
+  X(LD1,1,0) X(DOUT,1,0) X(HMI_LABEL,1,0) X(HMI_BAR,1,0) X(HMI_LED,1,0) \
+  X(PRINT,2,0) X(SD_LOG,2,0) X(UDP_SEND,2,0) \
+  X(MIC,0,2) X(TONE,2,0) X(BEEP,1,0) X(HMI_COLOR,1,0) \
+  X(FORMULA,3,1) X(EVAL,2,1) X(PLOT,3,1) X(CHART_ADD,2,0)
+#define X_ENUM(n,i,o) T_##n,
+#define X_NAME(n,i,o) #n,
+#define X_IN(n,i,o)   i,
+#define X_OUT(n,i,o)  o,
+enum { TYPES(X_ENUM) T_COUNT };
+static const char *const TNAME[] = { TYPES(X_NAME) };
+static const uint8_t TIN[] = { TYPES(X_IN) };
+static const uint8_t TOUT[] = { TYPES(X_OUT) };
+
+enum { W_LABEL, W_BUTTON, W_SLIDER, W_SWITCH, W_BAR, W_LED, W_RECT, W_CIRCLE, W_LINE, W_CHART, W_INPUT, W_COUNT };
+static const char *const WNAME[] = { "label", "button", "slider", "switch", "bar", "led", "rect", "circle", "line", "chart", "input" };
+
+typedef struct {
+  uint16_t id;
+  uint8_t type, voice;
+  int16_t src[3]; uint8_t sp[3]; float cst[3];
+  float n[4];
+  char s1[64], s2[24];
+  int8_t ex;                    /* formule compilée (pool), -1 = aucune */
+  uint32_t t; int32_t cv; uint8_t a, p;
+  float last;
+  float out[2];
+} blk_t;
+
+typedef struct {
+  lv_obj_t *o; uint8_t type; float val; lv_point_precise_t pts[2];
+  lv_chart_series_t *ser; lv_obj_t *l_top, *l_bot, *l_x; uint16_t npts; float ymin, ymax;   /* graphique */
+} wid_t;
+
+static blk_t B[MAXB];  static int nb;
+static wid_t Wd[MAXW]; static int nw;
+static uint32_t cycle_ms = 10;
+static int running;
+/* gros tampons en SDRAM (après les 2 framebuffers), initialisée par port_init() */
+#define prog ((char *)0xC0100000u)
+#define work ((char *)0xC0110000u)
+static uint32_t prog_len;
+ static uint32_t up_len; static uint16_t up_sum;
+static int uploading, up_overflow;
+static char line[600]; static uint32_t ll;
+static int adc_ready;
+#define EXPR_POOL 16
+static expr_t epool[EXPR_POOL]; static int nexpr;
+static lv_obj_t *kb;            /* clavier scientifique partagé par les champs de saisie */
+static ADC_HandleTypeDef hadc3;
+
+/* ---------------- utilitaires ---------------- */
+static int s_fmt(char *b, float v, int dec)
+{
+  static const long p10[7] = {1, 10, 100, 1000, 10000, 100000, 1000000};
+  int n = 0, k = 0; char t[12];
+  if (dec < 0) dec = 0;
+  if (dec > 6) dec = 6;
+  if (v != v) { strcpy(b, "Erreur"); return 6; }
+  if (isinf(v)) { strcpy(b, v > 0 ? "inf" : "-inf"); return (int)strlen(b); }
+  if (v < 0) { b[n++] = '-'; v = -v; }
+  if (v >= 1e9f) {                              /* notation scientifique d.ddde+NN */
+    int ex = 0; while (v >= 10.0f) { v /= 10.0f; ex++; }
+    n += s_fmt(b + n, v, 3); b[n++] = 'e'; b[n++] = '+';
+    b[n++] = (char)('0' + ex / 10); b[n++] = (char)('0' + ex % 10); b[n] = 0; return n;
+  }
+  while (dec > 0 && v > 2000000000.0f / (float)p10[dec]) dec--;
+  long m = (long)(v * (float)p10[dec] + 0.5f), ip = m / p10[dec], fp = m % p10[dec];
+  do { t[k++] = (char)('0' + ip % 10); ip /= 10; } while (ip && k < 11);
+  while (k) b[n++] = t[--k];
+  if (dec) { b[n++] = '.'; for (int i = dec - 1; i >= 0; i--) { b[n + i] = (char)('0' + fp % 10); fp /= 10; } n += dec; }
+  b[n] = 0;
+  return n;
+}
+static void say(const char *a, const char *b)
+{
+  uart_puts(a); if (b) uart_puts(b); uart_puts("\r\n");
+}
+static void say_n(const char *a, int v, const char *b)
+{
+  char t[16]; s_fmt(t, (float)v, 0); uart_puts(a); uart_puts(t); if (b) uart_puts(b); uart_puts("\r\n");
+}
+static void copy_s(char *d, const char *s, size_t n) { strncpy(d, s ? s : "", n - 1); d[n - 1] = 0; }
+static uint32_t hexcol(const char *s) { if (!s) return 0xFFFFFF; if (*s == '#') s++; return (uint32_t)strtoul(s, NULL, 16); }
+static const lv_font_t *font_of(int f)
+{
+  if (f >= 28) return &lv_font_montserrat_28;
+  if (f >= 20) return &lv_font_montserrat_20;
+  return &lv_font_montserrat_14;
+}
+
+/* ---------------- GPIO / ADC ---------------- */
+static GPIO_TypeDef *gport(int i) { return (GPIO_TypeDef *)(GPIOA_BASE + (uint32_t)i * 0x400u); }
+static int pin_ok(int port, int pin) { return port >= 0 && port <= 10 && pin >= 0 && pin <= 15; }
+static void gpio_cfg(int port, int pin, uint32_t mode, uint32_t pull)
+{
+  if (!pin_ok(port, pin)) return;
+  GPIO_InitTypeDef g = {0};
+  RCC->AHB1ENR |= (1u << port); (void)RCC->AHB1ENR;
+  g.Pin = 1u << pin; g.Mode = mode; g.Pull = pull; g.Speed = GPIO_SPEED_FREQ_LOW;
+  HAL_GPIO_Init(gport(port), &g);
+}
+static int gpio_rd(int port, int pin) { return pin_ok(port, pin) ? ((gport(port)->IDR >> pin) & 1u) : 0; }
+static void gpio_wr(int port, int pin, int v) { if (pin_ok(port, pin)) gport(port)->BSRR = v ? (1u << pin) : (1u << (pin + 16)); }
+
+static void adc_init(void)
+{
+  if (adc_ready) return;
+  __HAL_RCC_ADC3_CLK_ENABLE();
+  hadc3.Instance = ADC3;
+  hadc3.Init.ClockPrescaler = ADC_CLOCK_SYNC_PCLK_DIV4;
+  hadc3.Init.Resolution = ADC_RESOLUTION_12B;
+  hadc3.Init.ScanConvMode = DISABLE;
+  hadc3.Init.ContinuousConvMode = DISABLE;
+  hadc3.Init.DiscontinuousConvMode = DISABLE;
+  hadc3.Init.ExternalTrigConvEdge = ADC_EXTERNALTRIGCONVEDGE_NONE;
+  hadc3.Init.ExternalTrigConv = ADC_SOFTWARE_START;
+  hadc3.Init.DataAlign = ADC_DATAALIGN_RIGHT;
+  hadc3.Init.NbrOfConversion = 1;
+  hadc3.Init.DMAContinuousRequests = DISABLE;
+  hadc3.Init.EOCSelection = ADC_EOC_SINGLE_CONV;
+  if (HAL_ADC_Init(&hadc3) == HAL_OK) adc_ready = 1;
+}
+static float adc_read(uint32_t ch)
+{
+  ADC_ChannelConfTypeDef c = {0}; float v = 0;
+  if (!adc_ready) return 0;
+  c.Channel = ch; c.Rank = ADC_REGULAR_RANK_1; c.SamplingTime = ADC_SAMPLETIME_56CYCLES;
+  HAL_ADC_ConfigChannel(&hadc3, &c);
+  HAL_ADC_Start(&hadc3);
+  if (HAL_ADC_PollForConversion(&hadc3, 5) == HAL_OK) v = (float)HAL_ADC_GetValue(&hadc3);
+  HAL_ADC_Stop(&hadc3);
+  return v;
+}
+
+/* ---------------- écran ---------------- */
+static void ev_button(lv_event_t *e)
+{
+  lv_event_code_t c = lv_event_get_code(e); float *d = (float *)lv_event_get_user_data(e);
+  if (c == LV_EVENT_PRESSED) *d = 1; else if (c == LV_EVENT_RELEASED || c == LV_EVENT_PRESS_LOST) *d = 0;
+}
+static void ev_slider(lv_event_t *e)
+{
+  if (lv_event_get_code(e) == LV_EVENT_VALUE_CHANGED)
+    *(float *)lv_event_get_user_data(e) = (float)lv_slider_get_value((lv_obj_t *)lv_event_get_target(e));
+}
+static void ev_switch(lv_event_t *e)
+{
+  if (lv_event_get_code(e) == LV_EVENT_VALUE_CHANGED)
+    *(float *)lv_event_get_user_data(e) = lv_obj_has_state((lv_obj_t *)lv_event_get_target(e), LV_STATE_CHECKED) ? 1.0f : 0.0f;
+}
+
+/* ---- clavier scientifique ---- */
+static const char *const KBMAP[] = {
+  "sin(", "cos(", "tan(", "sqrt(", "ln(", "log(", LV_SYMBOL_BACKSPACE, "\n",
+  "7", "8", "9", "/", "(", ")", "pi", "\n",
+  "4", "5", "6", "*", "x", "^", "e", "\n",
+  "1", "2", "3", "-", "exp(", "abs(", "asin(", "\n",
+  "0", ".", "+", LV_SYMBOL_LEFT, LV_SYMBOL_RIGHT, "acos(", LV_SYMBOL_OK, ""
+};
+static const lv_buttonmatrix_ctrl_t KBCTRL[] = {
+  1, 1, 1, 1, 1, 1, 1,  1, 1, 1, 1, 1, 1, 1,  1, 1, 1, 1, 1, 1, 1,  1, 1, 1, 1, 1, 1, 1,  1, 1, 1, 1, 1, 1, 1
+};
+static void kb_hide(void)
+{
+  if (!kb) return;
+  lv_obj_t *ta = lv_keyboard_get_textarea(kb);
+  if (ta) lv_obj_remove_state(ta, LV_STATE_FOCUSED);
+  lv_keyboard_set_textarea(kb, NULL);
+  lv_obj_add_flag(kb, LV_OBJ_FLAG_HIDDEN);
+}
+static void ev_kb(lv_event_t *e)
+{
+  lv_event_code_t c = lv_event_get_code(e);
+  if (c == LV_EVENT_READY || c == LV_EVENT_CANCEL) kb_hide();
+}
+static void ev_input(lv_event_t *e)
+{
+  lv_event_code_t c = lv_event_get_code(e);
+  lv_obj_t *ta = (lv_obj_t *)lv_event_get_target(e);
+  if (c == LV_EVENT_FOCUSED || c == LV_EVENT_CLICKED) {
+    if (!kb) {
+      kb = lv_keyboard_create(lv_layer_top());
+      lv_keyboard_set_map(kb, LV_KEYBOARD_MODE_USER_1, KBMAP, KBCTRL);
+      lv_keyboard_set_mode(kb, LV_KEYBOARD_MODE_USER_1);
+      lv_obj_set_size(kb, LV_PCT(100), 150);
+      lv_obj_align(kb, LV_ALIGN_BOTTOM_MID, 0, 0);
+      lv_obj_add_event_cb(kb, ev_kb, LV_EVENT_ALL, NULL);
+    }
+    lv_keyboard_set_textarea(kb, ta);
+    lv_obj_remove_flag(kb, LV_OBJ_FLAG_HIDDEN);
+  } else if (c == LV_EVENT_READY) {
+    kb_hide();
+  }
+}
+
+static void make_widget(char **f, int nf)
+{
+  if (nw >= MAXW || nf < 14) return;
+  int t = -1;
+  for (int i = 0; i < W_COUNT; i++) if (!strcmp(f[2], WNAME[i])) t = i;
+  if (t < 0) return;
+  lv_obj_t *scr = lv_screen_active(), *o = NULL;
+  wid_t *w = &Wd[nw++];
+  int x = atoi(f[3]), y = atoi(f[4]), ww = atoi(f[5]), hh = atoi(f[6]), font = atoi(f[8]);
+  int mn = atoi(f[9]), mx = atoi(f[10]), val = atoi(f[11]), chk = atoi(f[12]);
+  lv_color_t col = lv_color_hex(hexcol(f[7]));
+  switch (t) {
+    case W_LABEL:  o = lv_label_create(scr); lv_label_set_text(o, f[13]);
+                   lv_obj_set_style_text_color(o, col, 0); lv_obj_set_style_text_font(o, font_of(font), 0); break;
+    case W_BUTTON: { o = lv_button_create(scr); lv_obj_set_style_bg_color(o, col, 0);
+                   lv_obj_t *l = lv_label_create(o); lv_label_set_text(l, f[13]);
+                   lv_obj_set_style_text_color(l, lv_color_hex(0xFFFFFF), 0); lv_obj_set_style_text_font(l, font_of(font), 0);
+                   lv_obj_center(l); lv_obj_add_event_cb(o, ev_button, LV_EVENT_ALL, &w->val); break; }
+    case W_SLIDER: o = lv_slider_create(scr); lv_slider_set_range(o, mn, mx); lv_slider_set_value(o, val, LV_ANIM_OFF);
+                   lv_obj_set_style_bg_color(o, col, LV_PART_INDICATOR); lv_obj_set_style_bg_color(o, col, LV_PART_KNOB);
+                   lv_obj_add_event_cb(o, ev_slider, LV_EVENT_VALUE_CHANGED, &w->val); w->val = (float)val; break;
+    case W_SWITCH: o = lv_switch_create(scr); lv_obj_set_style_bg_color(o, col, LV_PART_INDICATOR | LV_STATE_CHECKED);
+                   if (chk) lv_obj_add_state(o, LV_STATE_CHECKED);
+                   lv_obj_add_event_cb(o, ev_switch, LV_EVENT_VALUE_CHANGED, &w->val); w->val = chk ? 1.0f : 0.0f; break;
+    case W_BAR:    o = lv_bar_create(scr); lv_bar_set_range(o, mn, mx); lv_bar_set_value(o, mn, LV_ANIM_OFF);
+                   lv_obj_set_style_bg_color(o, col, LV_PART_INDICATOR); break;
+    case W_LED:    o = lv_led_create(scr); lv_led_set_color(o, col); lv_led_off(o); break;
+    case W_RECT: case W_CIRCLE:
+      /* forme : min = rayon (rectangle), max = épaisseur du bord, texte = couleur du bord */
+      o = lv_obj_create(scr);
+      lv_obj_remove_flag(o, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE);
+      lv_obj_set_style_pad_all(o, 0, 0);
+      lv_obj_set_style_bg_color(o, col, 0);
+      lv_obj_set_style_bg_opa(o, LV_OPA_COVER, 0);
+      lv_obj_set_style_radius(o, t == W_CIRCLE ? LV_RADIUS_CIRCLE : mn, 0);
+      lv_obj_set_style_border_width(o, mx, 0);
+      lv_obj_set_style_border_color(o, lv_color_hex(hexcol(f[13])), 0);
+      lv_obj_set_style_shadow_width(o, 0, 0);
+      break;
+    case W_CHART: {
+      /* graphique : min/max = plage Y du tracé temps réel, valeur = nombre de points */
+      o = lv_chart_create(scr);
+      lv_chart_set_type(o, LV_CHART_TYPE_LINE);
+      w->npts = (uint16_t)(val >= 10 && val <= 400 ? val : 100);
+      lv_chart_set_point_count(o, w->npts);
+      lv_chart_set_div_line_count(o, 5, 7);
+      w->ymin = (float)mn; w->ymax = (float)(mx > mn ? mx : mn + 1);
+      lv_chart_set_range(o, LV_CHART_AXIS_PRIMARY_Y, (int32_t)(w->ymin * 1000), (int32_t)(w->ymax * 1000));
+      lv_obj_set_style_size(o, 0, 0, LV_PART_INDICATOR);            /* pas de points, juste la courbe */
+      lv_obj_set_style_line_width(o, 2, LV_PART_ITEMS);
+      lv_obj_set_style_bg_color(o, lv_color_hex(0x10151C), 0);
+      lv_obj_set_style_border_color(o, lv_color_hex(0x3A4254), 0);
+      lv_obj_set_style_line_color(o, lv_color_hex(0x2A3140), LV_PART_MAIN);
+      lv_obj_set_style_pad_all(o, 4, 0);
+      w->ser = lv_chart_add_series(o, col, LV_CHART_AXIS_PRIMARY_Y);
+      lv_chart_set_all_value(o, w->ser, LV_CHART_POINT_NONE);
+      w->l_top = lv_label_create(o); w->l_bot = lv_label_create(o); w->l_x = lv_label_create(o);
+      lv_obj_t *ls[3] = { w->l_top, w->l_bot, w->l_x };
+      for (int i = 0; i < 3; i++) { lv_obj_set_style_text_color(ls[i], lv_color_hex(0x8A91A5), 0); lv_obj_set_style_text_font(ls[i], &lv_font_montserrat_14, 0); lv_label_set_text(ls[i], ""); }
+      lv_obj_align(w->l_top, LV_ALIGN_TOP_LEFT, 2, 0);
+      lv_obj_align(w->l_bot, LV_ALIGN_BOTTOM_LEFT, 2, 0);
+      lv_obj_align(w->l_x, LV_ALIGN_BOTTOM_RIGHT, -2, 0);
+      break; }
+    case W_INPUT:
+      /* champ de saisie : texte = contenu initial ; le clavier scientifique s'ouvre au toucher */
+      o = lv_textarea_create(scr);
+      lv_textarea_set_one_line(o, true);
+      lv_textarea_set_text(o, f[13]);
+      lv_obj_set_style_text_font(o, font_of(font), 0);
+      lv_obj_set_style_border_color(o, col, LV_STATE_FOCUSED);
+      lv_obj_add_event_cb(o, ev_input, LV_EVENT_ALL, NULL);
+      break;
+    case W_LINE:
+      /* ligne de (x,y) à (x+w, y+h), max = épaisseur */
+      o = lv_line_create(scr);
+      w->pts[0].x = 0; w->pts[0].y = 0; w->pts[1].x = ww; w->pts[1].y = hh;
+      lv_line_set_points(o, w->pts, 2);
+      lv_obj_set_style_line_width(o, mx > 0 ? mx : 2, 0);
+      lv_obj_set_style_line_color(o, col, 0);
+      lv_obj_set_style_line_rounded(o, true, 0);
+      lv_obj_set_pos(o, x, y);
+      w->o = o; w->type = (uint8_t)t;
+      return;
+  }
+  lv_obj_set_pos(o, x, y);
+  lv_obj_set_size(o, ww, hh);
+  w->o = o; w->type = (uint8_t)t;
+}
+static wid_t *wid(float idx, int type)
+{
+  int i = (int)idx;
+  return (i >= 0 && i < nw && Wd[i].type == type) ? &Wd[i] : NULL;
+}
+
+/* ---------------- analyse du programme ---------------- */
+static int find_slot(int id) { for (int i = 0; i < nb; i++) if (B[i].id == id) return i; return -1; }
+
+static void make_block(char **f, int nf, int *voices)
+{
+  if (nb >= MAXB || nf < 4) return;
+  int t = -1;
+  for (int i = 0; i < T_COUNT; i++) if (!strcmp(f[2], TNAME[i])) t = i;
+  if (t < 0) { say("@W bloc inconnu ", f[2]); return; }
+  blk_t *b = &B[nb];
+  memset(b, 0, sizeof *b);
+  b->id = (uint16_t)atoi(f[1]); b->type = (uint8_t)t; b->last = -1e30f; b->voice = 255; b->ex = -1;
+  /* sources */
+  char *s = f[3];
+  for (int k = 0; k < TIN[t]; k++) {
+    b->src[k] = -1; b->cst[k] = 0;
+    if (!s || !*s) continue;
+    char *nx = strchr(s, ',');
+    if (nx) *nx++ = 0;
+    if (*s == '=') b->cst[k] = strtof(s + 1, NULL);
+    else { char *d = strchr(s, '.'); int sid = atoi(s); b->src[k] = (int16_t)find_slot(sid); b->sp[k] = d ? (uint8_t)atoi(d + 1) : 0; }
+    s = nx;
+  }
+  for (int k = 0; k < 4; k++) b->n[k] = (nf > 4 + k) ? strtof(f[4 + k], NULL) : 0;
+  copy_s(b->s1, nf > 8 ? f[8] : "", sizeof b->s1);
+  copy_s(b->s2, nf > 9 ? f[9] : "", sizeof b->s2);
+  /* initialisations matérielles */
+  int port = (int)b->n[0], pin = (int)b->n[1];
+  switch (t) {
+    case T_USER_BTN: gpio_cfg(8, 11, GPIO_MODE_INPUT, GPIO_NOPULL); break;
+    case T_DIN: gpio_cfg(port, pin, GPIO_MODE_INPUT, b->n[2] == 1 ? GPIO_PULLUP : b->n[2] == 2 ? GPIO_PULLDOWN : GPIO_NOPULL); break;
+    case T_ADC: adc_init(); gpio_cfg((int)b->n[1], (int)b->n[2], GPIO_MODE_ANALOG, GPIO_NOPULL); break;
+    case T_LD1: gpio_cfg(8, 1, GPIO_MODE_OUTPUT_PP, GPIO_NOPULL); break;
+    case T_DOUT: gpio_cfg(port, pin, GPIO_MODE_OUTPUT_PP, GPIO_NOPULL); break;
+    case T_CTD: b->cv = (int32_t)b->n[0]; break;
+    case T_FORMULA: case T_PLOT:
+      if (b->s1[0] && nexpr < EXPR_POOL) {
+        int r = expr_compile(&epool[nexpr], b->s1);
+        if (r) say_n("@W formule invalide, bloc #", b->id, NULL);
+        else b->ex = (int8_t)nexpr++;
+      }
+      break;
+    case T_TONE: case T_BEEP:
+      if (*voices < AUDIO_VOICES) b->voice = (uint8_t)(*voices)++;
+      else say_n("@W trop de blocs audio (max 4), bloc #", b->id, " muet");
+      break;
+    case T_UDP_SEND: say_n("@W bloc #", b->id, " (UDP) pas encore gere par le firmware"); break;
+    default: break;
+  }
+  nb++;
+}
+
+static void all_voices_off(void) { for (int v = 0; v < AUDIO_VOICES; v++) audio_voice(v, 440, 0, 0); }
+
+static void parse(void)
+{
+  int voices = 0;
+  running = 0;
+  all_voices_off();
+  nb = 0; nw = 0; nexpr = 0;
+  kb_hide();
+  lv_obj_t *scr = lv_screen_active();
+  lv_obj_clean(scr);
+  lv_obj_remove_flag(scr, LV_OBJ_FLAG_SCROLLABLE);
+  memcpy(work, prog, prog_len); work[prog_len] = 0;
+  char *save = NULL;
+  for (char *l = strtok_r(work, "\n", &save); l; l = strtok_r(NULL, "\n", &save)) {
+    char *f[16]; int nf = 0;
+    size_t len = strlen(l);
+    if (len && l[len - 1] == '\r') l[len - 1] = 0;
+    f[nf++] = l;
+    for (char *p = l; *p && nf < 16; p++) if (*p == '|') { *p = 0; f[nf++] = p + 1; }
+    if (l[0] == 'C' && nf >= 3) {
+      cycle_ms = (uint32_t)atoi(f[1]); if (cycle_ms < 1) cycle_ms = 1; if (cycle_ms > 1000) cycle_ms = 1000;
+      lv_obj_set_style_bg_color(scr, lv_color_hex(hexcol(f[2])), 0);
+    } else if (l[0] == 'W') make_widget(f, nf);
+    else if (l[0] == 'B') make_block(f, nf, &voices);
+  }
+  running = 1;
+}
+
+/* ---------------- flash ---------------- */
+static int flash_save(void)
+{
+  FLASH_EraseInitTypeDef e = {0}; uint32_t err = 0; int ok = 1;
+  HAL_FLASH_Unlock();
+  e.TypeErase = FLASH_TYPEERASE_SECTORS; e.Sector = FLASH_SECTOR_7; e.NbSectors = 1; e.VoltageRange = FLASH_VOLTAGE_RANGE_3;
+  if (HAL_FLASHEx_Erase(&e, &err) != HAL_OK) ok = 0;
+  if (ok && HAL_FLASH_Program(FLASH_TYPEPROGRAM_WORD, FLASH_PROG, PROG_MAGIC) != HAL_OK) ok = 0;
+  if (ok && HAL_FLASH_Program(FLASH_TYPEPROGRAM_WORD, FLASH_PROG + 4, prog_len) != HAL_OK) ok = 0;
+  for (uint32_t i = 0; ok && i < prog_len; i += 4) {
+    uint32_t w = 0; memcpy(&w, prog + i, (prog_len - i) >= 4 ? 4 : prog_len - i);
+    if (HAL_FLASH_Program(FLASH_TYPEPROGRAM_WORD, FLASH_PROG + 8 + i, w) != HAL_OK) ok = 0;
+  }
+  HAL_FLASH_Lock();
+  return ok;
+}
+static void flash_erase(void)
+{
+  FLASH_EraseInitTypeDef e = {0}; uint32_t err = 0;
+  HAL_FLASH_Unlock();
+  e.TypeErase = FLASH_TYPEERASE_SECTORS; e.Sector = FLASH_SECTOR_7; e.NbSectors = 1; e.VoltageRange = FLASH_VOLTAGE_RANGE_3;
+  HAL_FLASHEx_Erase(&e, &err);
+  HAL_FLASH_Lock();
+}
+
+/* ---------------- exécution ---------------- */
+static float in_v(const blk_t *b, int k) { return b->src[k] >= 0 ? B[b->src[k]].out[b->sp[k]] : b->cst[k]; }
+
+static void step(uint32_t now)
+{
+  for (int i = 0; i < nb; i++) {
+    blk_t *b = &B[i];
+    float a = TIN[b->type] > 0 ? in_v(b, 0) : 0, c = TIN[b->type] > 1 ? in_v(b, 1) : 0;
+    float *o = b->out;
+    wid_t *w;
+    switch (b->type) {
+      case T_CONST: o[0] = b->n[0]; break;
+      case T_USER_BTN: o[0] = (float)gpio_rd(8, 11); break;
+      case T_DIN: o[0] = (float)(gpio_rd((int)b->n[0], (int)b->n[1]) ^ (b->n[3] != 0)); break;
+      case T_ADC: o[0] = adc_read((uint32_t)b->n[0]); break;
+      case T_HMI_BTN: w = wid(b->n[0], W_BUTTON); o[0] = w ? w->val : 0; break;
+      case T_HMI_SLIDER: w = wid(b->n[0], W_SLIDER); o[0] = w ? w->val : 0; break;
+      case T_HMI_SWITCH: w = wid(b->n[0], W_SWITCH); o[0] = w ? w->val : 0; break;
+      case T_AND: o[0] = (a != 0 && c != 0); break;
+      case T_OR:  o[0] = (a != 0 || c != 0); break;
+      case T_XOR: o[0] = ((a != 0) != (c != 0)); break;
+      case T_NOT: o[0] = (a == 0); break;
+      case T_SR:  if (a != 0) b->a = 1; else if (c != 0) b->a = 0; o[0] = b->a; break;
+      case T_RTRIG: o[0] = (a != 0 && !b->p); b->p = (a != 0); break;
+      case T_FTRIG: o[0] = (a == 0 && b->p); b->p = (a != 0); break;
+      case T_TON: {
+        uint32_t pt = (uint32_t)b->n[0];
+        if (a != 0) { if (!b->a) { b->a = 1; b->t = now; } uint32_t e = now - b->t; if (e > pt) e = pt; o[0] = (e >= pt); o[1] = (float)e; }
+        else { b->a = 0; o[0] = 0; o[1] = 0; }
+        break; }
+      case T_TOF: {
+        uint32_t pt = (uint32_t)b->n[0];
+        if (a != 0) { b->a = 1; b->t = now; o[0] = 1; o[1] = 0; }
+        else if (b->a) { uint32_t e = now - b->t; if (e >= pt) { b->a = 0; o[0] = 0; o[1] = 0; } else { o[0] = 1; o[1] = (float)e; } }
+        else { o[0] = 0; o[1] = 0; }
+        break; }
+      case T_TP: {
+        uint8_t x = (a != 0); uint32_t pt = (uint32_t)b->n[0];
+        if (x && !b->p && !b->a) { b->a = 1; b->t = now; }
+        b->p = x; o[1] = 0;
+        if (b->a) { uint32_t e = now - b->t; if (e >= pt) b->a = 0; else o[1] = (float)e; }
+        o[0] = b->a; break; }
+      case T_CLOCK: { uint32_t h = (uint32_t)b->n[0]; if (!h) h = 1; o[0] = (a != 0) ? (float)((now / h) & 1u) : 0; break; }
+      case T_CTU: { uint8_t x = (a != 0); if (c != 0) b->cv = 0; else if (x && !b->p) b->cv++; b->p = x; o[0] = (b->cv >= (int32_t)b->n[0]); o[1] = (float)b->cv; break; }
+      case T_CTD: { uint8_t x = (a != 0); if (c != 0) b->cv = (int32_t)b->n[0]; else if (x && !b->p) b->cv--; b->p = x; o[0] = (b->cv <= 0); o[1] = (float)b->cv; break; }
+      case T_GT: o[0] = (a > c); break;
+      case T_LT: o[0] = (a < c); break;
+      case T_GE: o[0] = (a >= c); break;
+      case T_EQ: o[0] = (a == c); break;
+      case T_ADD: o[0] = a + c; break;
+      case T_SUB: o[0] = a - c; break;
+      case T_MUL: o[0] = a * c; break;
+      case T_DIV: o[0] = (c != 0) ? a / c : 0; break;
+      case T_SCALE: o[0] = b->n[0] + (a - b->n[2]) * b->n[1]; break;
+      case T_LIMIT: o[0] = a < b->n[0] ? b->n[0] : a > b->n[1] ? b->n[1] : a; break;
+      case T_SEL: o[0] = (a != 0) ? in_v(b, 2) : c; break;
+      case T_LD1: gpio_wr(8, 1, a != 0); break;
+      case T_DOUT: gpio_wr((int)b->n[0], (int)b->n[1], (a != 0) ^ (b->n[2] != 0)); break;
+      case T_HMI_LABEL:
+        if ((w = wid(b->n[0], W_LABEL)) && a != b->last) {
+          char t[96]; size_t n = strlen(b->s1);
+          b->last = a; memcpy(t, b->s1, n);
+          n += (size_t)s_fmt(t + n, a, (int)b->n[1]);
+          copy_s(t + n, b->s2, sizeof t - n);
+          lv_label_set_text(w->o, t);
+        }
+        break;
+      case T_HMI_BAR: if ((w = wid(b->n[0], W_BAR)) && a != b->last) { b->last = a; lv_bar_set_value(w->o, (int32_t)a, LV_ANIM_OFF); } break;
+      case T_HMI_LED: if ((w = wid(b->n[0], W_LED)) && (a != 0) != (b->last == 1)) { b->last = (a != 0); if (a != 0) lv_led_on(w->o); else lv_led_off(w->o); } break;
+      case T_PRINT: {
+        uint8_t x = (a != 0);
+        if (x && !b->p) { char t[80]; size_t n = strlen(b->s1); memcpy(t, b->s1, n); n += (size_t)s_fmt(t + n, c, 2); t[n] = 0; say(t, NULL); }
+        b->p = x; break; }
+      case T_MIC: o[0] = audio_mic_db(); o[1] = audio_mic_peak(); break;
+      case T_SD_LOG: {
+        uint8_t x = (a != 0);
+        if (x && !b->p) {
+          char t[48]; int n = s_fmt(t, (float)now, 0); t[n++] = ';';
+          n += s_fmt(t + n, c, 3); t[n++] = '\r'; t[n++] = '\n'; t[n] = 0;
+          if (sd_append(b->s1, t) != 0 && !b->a) { b->a = 1; say_n("@W bloc #", b->id, " : ecriture microSD impossible"); }
+        }
+        b->p = x; break; }
+      case T_HMI_COLOR: {
+        int wi = (int)b->n[0]; uint8_t x = (a != 0);
+        if (wi >= 0 && wi < nw && (Wd[wi].type == W_RECT || Wd[wi].type == W_CIRCLE || Wd[wi].type == W_LINE) && (float)x != b->last) {
+          lv_color_t col = lv_color_hex(hexcol(x ? b->s1 : b->s2));
+          b->last = x;
+          if (Wd[wi].type == W_LINE) lv_obj_set_style_line_color(Wd[wi].o, col, 0);
+          else lv_obj_set_style_bg_color(Wd[wi].o, col, 0);
+        }
+        break; }
+      case T_TONE: if (b->voice != 255) audio_voice(b->voice, c, b->n[0], a != 0); break;
+      case T_BEEP: {
+        uint8_t x = (a != 0);
+        if (x && !b->p) { b->a = 1; b->t = now; }
+        b->p = x;
+        if (b->a && now - b->t >= (uint32_t)b->n[1]) b->a = 0;
+        if (b->voice != 255) audio_voice(b->voice, b->n[0], b->n[2], b->a);
+        break; }
+      case T_FORMULA: o[0] = b->ex >= 0 ? expr_eval(&epool[b->ex], a, c, in_v(b, 2)) : NAN; break;
+      case T_EVAL: {                       /* calcule la formule tapée dans un champ de saisie, au front montant */
+        uint8_t x = (a != 0);
+        if (x && !b->p) {
+          w = wid(b->n[0], W_INPUT);
+          expr_t ex;
+          o[0] = (w && !expr_compile(&ex, lv_textarea_get_text(w->o))) ? expr_eval(&ex, c, 0, 0) : NAN;
+        }
+        b->p = x; break; }
+      case T_PLOT: {                       /* trace y = f(x) sur [XMIN ; XMAX] au front montant */
+        uint8_t x = (a != 0);
+        if (x && !b->p) {
+          wid_t *ch = wid(b->n[0], W_CHART), *in = wid(b->n[1], W_INPUT);
+          expr_t tmp; const expr_t *ex = NULL;
+          if (in) { if (!expr_compile(&tmp, lv_textarea_get_text(in->o))) ex = &tmp; }
+          else if (b->ex >= 0) ex = &epool[b->ex];
+          o[0] = 0;
+          if (ch && ex) {
+            float x0 = c, x1 = in_v(b, 2), lo = 1e30f, hi = -1e30f;
+            int np = ch->npts; static float ys[400];
+            if (x1 == x0) x1 = x0 + 1;
+            for (int i = 0; i < np; i++) {
+              float y = expr_eval(ex, x0 + (x1 - x0) * (float)i / (float)(np - 1), 0, 0);
+              ys[i] = y;
+              if (isfinite(y)) { if (y < lo) lo = y; if (y > hi) hi = y; }
+            }
+            if (lo > hi) { lo = -1; hi = 1; }
+            if (hi - lo < 1e-6f) { hi += 0.5f; lo -= 0.5f; }
+            float m = (hi - lo) * 0.05f; lo -= m; hi += m;
+            float k = 1e6f / (fabsf(hi) > fabsf(lo) ? fabsf(hi) : fabsf(lo));   /* échelle entière pour lv_chart */
+            lv_chart_set_range(ch->o, LV_CHART_AXIS_PRIMARY_Y, (int32_t)(lo * k), (int32_t)(hi * k));
+            for (int i = 0; i < np; i++)
+              lv_chart_set_value_by_id(ch->o, ch->ser, (uint32_t)i, isfinite(ys[i]) ? (int32_t)(ys[i] * k) : LV_CHART_POINT_NONE);
+            lv_chart_refresh(ch->o);
+            char t[48]; int n;
+            s_fmt(t, hi, 2); lv_label_set_text(ch->l_top, t);
+            s_fmt(t, lo, 2); lv_label_set_text(ch->l_bot, t);
+            n = s_fmt(t, x0, 2); t[n++] = ' '; t[n++] = '.'; t[n++] = '.'; t[n++] = ' '; s_fmt(t + n, x1, 2); lv_label_set_text(ch->l_x, t);
+            o[0] = 1;
+          }
+        }
+        b->p = x; break; }
+      case T_CHART_ADD: {                  /* courbe défilante : une valeur toutes les n[1] ms */
+        wid_t *ch = wid(b->n[0], W_CHART);
+        if (ch && c != 0 && now - b->t >= (uint32_t)b->n[1]) {
+          b->t = now;
+          if (!b->a) { b->a = 1; lv_chart_set_range(ch->o, LV_CHART_AXIS_PRIMARY_Y, (int32_t)(ch->ymin * 1000), (int32_t)(ch->ymax * 1000));
+            char t[24]; s_fmt(t, ch->ymax, 1); lv_label_set_text(ch->l_top, t); s_fmt(t, ch->ymin, 1); lv_label_set_text(ch->l_bot, t); }
+          lv_chart_set_next_value(ch->o, ch->ser, (int32_t)(a * 1000));
+        }
+        break; }
+      default: break;   /* UDP_SEND : pas encore géré */
+    }
+  }
+}
+
+static void debug_out(void)
+{
+  static int pos;
+  int total = 0;
+  for (int i = 0; i < nb; i++) total += TOUT[B[i].type];
+  if (!total) return;
+  char t[600]; int n = 3, sent = 0, idx = 0;
+  memcpy(t, "@D ", 3);
+  if (pos >= total) pos = 0;
+  for (int i = 0; i < nb && sent < DEBUG_PER; i++)
+    for (int k = 0; k < TOUT[B[i].type] && sent < DEBUG_PER; k++, idx++) {
+      if (idx < pos) continue;
+      n += s_fmt(t + n, (float)B[i].id, 0); t[n++] = '.'; t[n++] = (char)('0' + k); t[n++] = '=';
+      n += s_fmt(t + n, B[i].out[k], 3); t[n++] = ' ';
+      sent++;
+    }
+  pos += sent;
+  t[n++] = '\r'; t[n++] = '\n'; t[n] = 0;
+  uart_puts(t);
+}
+
+/* ---------------- commandes ---------------- */
+static void info(void)
+{
+  uart_puts("@I " FW_NAME " " FW_VERSION " blocs=");
+  char t[12]; s_fmt(t, (float)nb, 0); uart_puts(t);
+  uart_puts(" widgets="); s_fmt(t, (float)nw, 0); uart_puts(t);
+  uart_puts(running ? " marche\r\n" : " arret\r\n");
+}
+
+static void command(char *l)
+{
+  if (uploading) {
+    if (!strncmp(l, "@P END", 6)) {
+      uploading = 0;
+      long sum = strtol(l + 6, NULL, 10);
+      if (up_overflow) { say("@ERR programme trop grand", NULL); return; }
+      if ((uint16_t)sum != up_sum) { say_n("@ERR somme de controle, recu ", up_sum, NULL); return; }
+      memcpy(prog, work, up_len); prog_len = up_len;
+      parse();
+      int ok = flash_save();
+      uart_puts(ok ? "@OK programme charge et enregistre : " : "@ERR ecriture flash, programme charge en RAM : ");
+      say_n("", nb, " blocs");
+      return;
+    }
+    if (!strncmp(l, "@P ABORT", 8)) { uploading = 0; say("@OK abandon", NULL); return; }
+    size_t n = strlen(l);
+    if (up_len + n + 1 > PROG_MAX) { up_overflow = 1; return; }
+    memcpy(work + up_len, l, n); work[up_len + n] = '\n'; up_len += (uint32_t)n + 1;
+    for (size_t i = 0; i < n; i++) up_sum = (uint16_t)(up_sum + (uint8_t)l[i]);
+    up_sum = (uint16_t)(up_sum + '\n');
+    return;
+  }
+  if (l[0] != '@') return;
+  if (l[1] == 'F') { sdfs_command(l); return; }
+  if (l[1] == 'A' && l[2] == 'C') {
+    char *e; long on = strtol(l + 3, &e, 10); long g = strtol(e, NULL, 10);
+    audio_capture((int)on, g > 0 ? (int)g : 4);
+    uart_puts(on ? "@OK AC 1\r\n" : "@OK AC 0\r\n");
+    return;
+  }
+  if (!strncmp(l, "@P BEGIN", 8)) { running = 0; all_voices_off(); uploading = 1; up_overflow = 0; up_len = 0; up_sum = 0; say("@OK BEGIN", NULL); }
+  else if (!strncmp(l, "@S", 2)) {
+    char *e; int id = (int)strtol(l + 2, &e, 10); float v = strtof(e, NULL);
+    int s = find_slot(id);
+    if (s >= 0 && B[s].type == T_CONST) { B[s].n[0] = v; say_n("@OK S ", id, NULL); } else say_n("@ERR pas de constante #", id, NULL);
+  }
+  else if (!strncmp(l, "@R", 2)) { running = 1; say("@OK marche", NULL); }
+  else if (!strncmp(l, "@X", 2)) { running = 0; all_voices_off(); say("@OK arret", NULL); }
+  else if (!strncmp(l, "@E", 2)) { flash_erase(); prog_len = 0; parse(); running = 0; say("@OK programme efface", NULL); }
+  else if (!strncmp(l, "@?", 2)) { info(); net_report(); }
+  else if (!strncmp(l, "@IP", 3)) {             /* @IP a.b.c.d [masque] [passerelle] : adresse fixe */
+    uint32_t v[3] = {0, 0x00FFFFFFu, 0}; char *s = l + 3;
+    for (int k = 0; k < 3; k++) {
+      while (*s == ' ') s++;
+      if (!*s) break;
+      uint32_t a = 0;
+      for (int o = 0; o < 4; o++) { a |= (uint32_t)(strtoul(s, &s, 10) & 255u) << (8 * o); if (*s == '.') s++; }
+      v[k] = a;
+    }
+    if (v[0]) { if (!v[2]) v[2] = (v[0] & 0x00FFFFFFu) | 0x01000000u; net_set_static(v[0], v[1], v[2]); say("@OK IP", NULL); }
+    else say("@ERR syntaxe : @IP 192.168.1.50 [255.255.255.0] [192.168.1.1]", NULL);
+  }
+}
+
+void interp_init(void)
+{
+  const uint32_t *h = (const uint32_t *)FLASH_PROG;
+  if (h[0] == PROG_MAGIC && h[1] > 0 && h[1] <= PROG_MAX) {
+    prog_len = h[1];
+    memcpy(prog, (const void *)(FLASH_PROG + 8), prog_len);
+    parse();
+    info();
+  } else {
+    lv_obj_t *l = lv_label_create(lv_screen_active());
+    lv_label_set_text(l, "STM32 Studio\nEn attente d'un programme\n(port COM du ST-Link, 115200)");
+    lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_set_style_text_font(l, &lv_font_montserrat_20, 0);
+    lv_obj_center(l);
+    say("@I " FW_NAME " " FW_VERSION " aucun programme", NULL);
+  }
+}
+
+/* commandes reçues par le réseau (POST /api/rx) : même traitement que la liaison série */
+void interp_feed(const char *d, uint32_t n)
+{
+  static char nl[600]; static uint32_t nn;
+  for (uint32_t i = 0; i < n; i++) {
+    char c = d[i];
+    if (c == '\n' || c == '\r') { if (nn) { nl[nn] = 0; command(nl); nn = 0; } }
+    else if (nn < sizeof nl - 1) nl[nn++] = c;
+  }
+}
+
+void interp_poll(void)
+{
+  static uint32_t t_cyc, t_dbg;
+  int c;
+  while ((c = uart_getc()) >= 0) {
+    if (c == '\n' || c == '\r') { if (ll) { line[ll] = 0; command(line); ll = 0; } }
+    else if (ll < sizeof line - 1) line[ll++] = (char)c;
+  }
+  uint32_t now = HAL_GetTick();
+  if (running && now - t_cyc >= cycle_ms) { t_cyc = now; step(now); }
+  if (running && now - t_dbg >= DEBUG_MS && !audio_capture_on() && !sdfs_busy() && uart_tx_free() > 2000u) { t_dbg = now; debug_out(); }
+  sdfs_poll();
+  audio_capture_poll();
+}

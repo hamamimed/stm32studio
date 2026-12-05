@@ -1,0 +1,1466 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>STM32 Studio — 32F746GDISCOVERY</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{--bg:#14161c;--pan:#1c1f27;--pan2:#232733;--line:#323849;--tx:#d8dce6;--mut:#8a91a5;--acc:#03a9f4;--ok:#4caf50;--warn:#ff9800;--err:#f44336}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--tx);font:13px/1.35 system-ui,Segoe UI,Roboto,sans-serif;overflow:hidden}
+button,select,input{font:inherit;color:var(--tx);background:var(--pan2);border:1px solid var(--line);border-radius:4px;padding:4px 8px}
+button{cursor:pointer}button:hover{border-color:var(--acc)}
+button.on{background:var(--acc);color:#000;border-color:var(--acc)}
+#top{height:42px;display:flex;align-items:center;gap:6px;padding:0 8px;background:var(--pan);border-bottom:1px solid var(--line)}
+#top button{white-space:nowrap}
+#bEx{width:118px}
+#top .brand{font-weight:700;color:var(--acc);margin-right:8px;white-space:nowrap}
+#top .sep{width:1px;height:24px;background:var(--line);margin:0 4px}
+#stat{margin-left:auto;color:var(--mut);white-space:nowrap}
+#main{display:flex;height:calc(100% - 42px)}
+#pal{width:190px;background:var(--pan);border-right:1px solid var(--line);overflow:auto;padding:6px}
+#pal h4{margin:10px 2px 4px;font-size:11px;text-transform:uppercase;color:var(--mut);letter-spacing:.05em}
+.pi{padding:4px 8px;margin:2px 0;border-radius:4px;background:var(--pan2);border-left:4px solid var(--c);cursor:pointer;user-select:none}
+.pi:hover{filter:brightness(1.25)}
+#center{flex:1;display:flex;flex-direction:column;min-width:0}
+#tabs{display:flex;gap:2px;background:var(--pan);padding:4px 6px 0;border-bottom:1px solid var(--line)}
+#tabs button{border-radius:5px 5px 0 0;border-bottom:none}
+.view{flex:1;display:none;position:relative;overflow:hidden}
+.view.act{display:block}
+#svg{width:100%;height:100%;display:block;background:radial-gradient(circle,#232733 1px,transparent 1px) 0 0/20px 20px}
+.blk rect.body{fill:#262b38;stroke:#3c4357;stroke-width:1.2}
+.blk.sel rect.body{stroke:var(--acc);stroke-width:2}
+.blk text{fill:var(--tx);font-size:11px;user-select:none;pointer-events:none}
+.blk text.hd{font-weight:700;font-size:12px;fill:#fff}
+.blk text.sub{fill:var(--mut);font-size:10px}
+.blk text.st{fill:#ffeb3b;font-size:10px}
+.port{fill:#1a1d24;stroke:#9aa3b8;stroke-width:1.5;cursor:crosshair}
+.port:hover{fill:var(--acc)}
+.wire{fill:none;stroke:#7d879e;stroke-width:2}
+.wire.hi{stroke:var(--ok)}
+.wire.sel{stroke:var(--acc);stroke-width:3}
+.whit{fill:none;stroke:transparent;stroke-width:10;cursor:pointer}
+.val{fill:#80deea;font-size:10px;font-family:monospace;pointer-events:none}
+#props{width:260px;background:var(--pan);border-left:1px solid var(--line);overflow:auto;padding:10px}
+#props h3{margin:0 0 8px;font-size:14px}
+#props label{display:block;margin:8px 0 2px;color:var(--mut);font-size:11px}
+#props input,#props select{width:100%}
+#props .hint{color:var(--mut);font-size:11px;margin-top:10px}
+#scrwrap{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px}
+#wpal{display:flex;gap:6px;flex-wrap:wrap;justify-content:center}
+#bezel{padding:18px;background:#0b0c10;border-radius:14px;box-shadow:0 0 0 2px #2a2f3c}
+#scr{position:relative;width:480px;height:272px;overflow:hidden;transform-origin:0 0}
+#scrbox{position:relative}
+.wd{position:absolute;display:flex;align-items:center;justify-content:center;user-select:none;font-family:Montserrat,system-ui,sans-serif}
+.wd.sel{outline:2px dashed var(--acc);outline-offset:2px}
+.wd .rs{position:absolute;right:-5px;bottom:-5px;width:10px;height:10px;background:var(--acc);cursor:nwse-resize}
+.wd.label{justify-content:flex-start;white-space:nowrap}
+.wd.button{border-radius:8px;color:#fff;box-shadow:0 3px 6px #0006}
+.wd.button.prs{filter:brightness(.7)}
+.wd .trk{position:absolute;left:0;right:0;top:50%;height:30%;transform:translateY(-50%);background:#3a3f4b;border-radius:99px;overflow:hidden}
+.wd .fill{height:100%;border-radius:99px}
+.wd .knob{position:absolute;top:50%;width:var(--k);height:var(--k);transform:translate(-50%,-50%);background:#fff;border-radius:50%;box-shadow:0 1px 3px #0008}
+.wd.switch .sw{position:absolute;inset:0;border-radius:99px;background:#555}
+.wd.switch .sw i{position:absolute;top:3px;bottom:3px;aspect-ratio:1;background:#fff;border-radius:50%;left:3px;transition:left .1s}
+.wd.led .ld{width:100%;height:100%;border-radius:50%}
+#code{position:absolute;inset:0;margin:0;padding:12px;overflow:auto;font:12px/1.45 Consolas,monospace;color:#c9d1d9;background:#0d1117;white-space:pre}
+#codebar{position:absolute;top:8px;right:16px;display:flex;gap:6px;z-index:2}
+#console{position:absolute;inset:0;display:flex;flex-direction:column}
+#clog{flex:1;margin:0;padding:10px;overflow:auto;font:12px/1.4 Consolas,monospace;background:#0d1117;white-space:pre-wrap}
+#cin{display:flex;gap:6px;padding:6px;background:var(--pan)}
+#cin input{flex:1}
+#ex{position:absolute;inset:0;display:flex;flex-direction:column;background:#f3f3f3;color:#1b1b1b;font:13px 'Segoe UI',system-ui,sans-serif}
+#ex button{background:#fff;color:#1b1b1b;border:1px solid #d0d0d0}
+#ex button:hover{background:#e5f1fb;border-color:#0078d4}
+.exbar{display:flex;gap:4px;align-items:center;padding:6px;background:#fff;border-bottom:1px solid #ddd}
+#exCrumb{flex:1;min-width:220px;display:flex;align-items:center;border:1px solid #d0d0d0;border-radius:4px;padding:3px 6px;background:#fff;min-height:28px;overflow:hidden}
+#exCrumb span{padding:2px 6px;border-radius:3px;cursor:pointer;white-space:nowrap}
+#exCrumb span:hover{background:#e5f1fb}
+#exCrumb em{color:#888;font-style:normal;padding:0 2px}
+.exmain{flex:1;display:flex;min-height:0}
+.extree{width:200px;background:#fff;border-right:1px solid #ddd;overflow:auto;padding:6px 0}
+.extree div{padding:4px 10px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.extree div:hover{background:#e5f1fb}.extree div.on{background:#cce8ff}
+.exlist{flex:1;overflow:auto;background:#fff;position:relative}
+.exlist table{width:100%;border-collapse:collapse}
+.exlist th{position:sticky;top:0;background:#fff;text-align:left;font-weight:400;color:#555;padding:6px 10px;border-bottom:1px solid #e5e5e5;cursor:pointer;user-select:none}
+.exlist td{padding:4px 10px;white-space:nowrap;user-select:none}
+.exlist tr.it:hover td{background:#e5f1fb}.exlist tr.it.on td{background:#cce8ff}
+.exlist td.sz{text-align:right;color:#555}.exlist td.dt,.exlist td.ty{color:#666}
+.exlist.drop{outline:3px dashed #0078d4;outline-offset:-6px}
+#exEmpty{color:#888;text-align:center;padding:40px}
+.exstat{display:flex;gap:18px;padding:4px 10px;background:#f3f3f3;border-top:1px solid #ddd;color:#444;font-size:12px;align-items:center}
+#exSpace{margin-left:auto}
+#exIp{width:140px;font-size:12px;background:#fff;color:#1b1b1b;border:1px solid #d0d0d0;border-radius:4px;padding:4px 6px}
+#exMode{font-size:12px;padding:3px 8px;border-radius:10px;background:#e8e8e8;white-space:nowrap}#exMode.net{background:#dff6dd;color:#107c10}#exMode.usb{background:#fff4ce;color:#8a5a00}
+#exRate{color:#107c10}
+#exProg{display:none;width:200px;height:10px;background:#ddd;border-radius:5px;overflow:hidden}#exProg i{display:block;height:100%;width:0;background:#0078d4}
+#exMenu{position:fixed;display:none;background:#fff;color:#1b1b1b;border:1px solid #ccc;box-shadow:0 4px 12px #0003;border-radius:6px;padding:4px 0;z-index:8;min-width:170px}
+#exMenu div{padding:6px 16px;cursor:pointer}#exMenu div:hover{background:#e5f1fb}
+#exView{position:absolute;inset:30px 60px;background:#fff;color:#1b1b1b;border:1px solid #bbb;box-shadow:0 10px 30px #0005;display:none;flex-direction:column;z-index:7;border-radius:8px;overflow:hidden}
+.exvhead{display:flex;gap:6px;align-items:center;padding:8px;border-bottom:1px solid #ddd}.exvhead b{flex:1}
+#exVBody{flex:1;overflow:auto;padding:10px}#exVBody pre{margin:0;font:12px Consolas,monospace;white-space:pre-wrap}#exVBody img{max-width:100%}
+#aud{position:absolute;inset:0;display:flex;flex-direction:column;gap:8px;padding:10px}
+.audbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.audbar .sep{width:1px;height:24px;background:var(--line)}
+#auInfo{color:var(--mut);margin-left:8px}
+#auScope,#auHist{width:100%;background:#0d1117;border:1px solid var(--line);border-radius:6px}
+#auScope{flex:1;min-height:120px}
+.aumeter{height:12px;background:#222833;border-radius:6px;overflow:hidden}.aumeter i{display:block;height:100%;width:0;background:linear-gradient(90deg,#4caf50,#ffeb3b 70%,#f44336)}
+#auRec.on{background:var(--err);color:#fff}
+#toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:#333a4a;padding:8px 16px;border-radius:6px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:9}
+#toast.show{opacity:1}
+#errs{position:absolute;left:10px;bottom:10px;color:var(--err);font-size:12px;pointer-events:none}
+#help{position:absolute;right:10px;bottom:10px;color:var(--mut);font-size:11px;text-align:right;pointer-events:none}
+</style>
+</head>
+<body>
+<div id="top">
+  <span class="brand">STM32 Studio <small style="color:var(--mut)">F746G-DISCO</small></span>
+  <button id="bNew" title="Nouveau projet">Nouveau</button>
+  <button id="bOpen">Ouvrir</button>
+  <button id="bSave">Enregistrer</button>
+  <select id="bEx" title="Projets exemples"><option value="">📚 Exemples…</option><option value="calc">Calculatrice scientifique + courbes</option><option value="oscillo">Oscilloscope du micro</option><option value="demo">Démo marche / arrêt</option></select>
+  <input type="file" id="fOpen" accept=".json" hidden>
+  <span class="sep"></span>
+  <button id="bSim" title="Simulation sur le PC">▶ Simuler</button>
+  <span class="sep"></span>
+  <button id="bConn" title="Port COM virtuel du ST-Link (Web Serial, Chrome/Edge)">🔌 Connecter USB</button>
+  <button id="bLive" title="Afficher sur les fils les valeurs envoyées par la carte">Debug live</button>
+  <button id="bUp" title="Envoyer le programme au firmware STM32 Studio (enregistré en flash, sans recompiler)">⬆ Téléverser</button>
+  <span class="sep"></span>
+  <button id="bZip" title="Télécharger les fichiers C à ajouter au projet STM32CubeIDE">⬇ Exporter C (.zip)</button>
+  <label style="color:var(--mut);margin-left:6px">Cycle <input id="cyc" type="number" min="1" max="1000" style="width:60px"> ms</label>
+  <span id="stat">Prêt</span>
+</div>
+<div id="main">
+  <div id="pal"></div>
+  <div id="center">
+    <div id="tabs">
+      <button data-v="vLogic" class="on">Logique</button>
+      <button data-v="vScreen">Écran 480×272</button>
+      <button data-v="vCode">Code C</button>
+      <button data-v="vSD">💾 Carte SD</button>
+      <button data-v="vAud">🎤 Audio</button>
+      <button data-v="vCons">Console série</button>
+    </div>
+    <div class="view act" id="vLogic">
+      <svg id="svg"><g id="world"><g id="gw"></g><g id="gb"></g><path id="drag" class="wire" style="stroke-dasharray:5 4;display:none"/></g></svg>
+      <div id="errs"></div>
+      <div id="help">Clic palette = ajouter · glisser sortie → entrée = fil · Suppr = effacer · molette = zoom · fond = déplacer<br>En simulation : double-clic sur une entrée TOR pour la basculer</div>
+    </div>
+    <div class="view" id="vScreen">
+      <div id="scrwrap">
+        <div id="wpal"></div>
+        <div id="bezel"><div id="scrbox"><div id="scr"></div></div></div>
+        <div style="color:var(--mut);font-size:11px">Édition : glisser / poignée bleue pour redimensionner · En simulation les widgets réagissent à la souris</div>
+      </div>
+    </div>
+    <div class="view" id="vCode"><div id="codebar"><select id="codeFile"></select><button id="bCopy">Copier</button></div><pre id="code"></pre></div>
+    <div class="view" id="vSD">
+      <div id="ex">
+        <div class="exbar">
+          <button id="exBack" title="Précédent">←</button><button id="exUp" title="Dossier parent">↑</button><button id="exRef" title="Actualiser">⟳</button>
+          <div id="exCrumb"></div>
+          <button id="exNew" title="Nouveau dossier">📁 Nouveau dossier</button>
+          <button id="exPut" title="Envoyer des fichiers du PC vers la carte">⬆ Envoyer</button>
+          <button id="exGet" title="Télécharger sur le PC">⬇ Télécharger</button>
+          <button id="exRen" title="Renommer (F2)">✎ Renommer</button>
+          <button id="exDel" title="Supprimer (Suppr)">🗑 Supprimer</button>
+          <input type="file" id="exFile" multiple hidden>
+        </div>
+        <div class="exmain">
+          <div class="extree" id="exTree"></div>
+          <div class="exlist" id="exList"><table><thead><tr><th data-s="name">Nom</th><th data-s="date">Modifié le</th><th data-s="type">Type</th><th data-s="size" style="text-align:right">Taille</th></tr></thead><tbody id="exBody"></tbody></table>
+            <div id="exEmpty">Connecte la carte (🔌) puis clique sur ⟳</div></div>
+        </div>
+        <div class="exstat"><span id="exMode" title="Liaison utilisée par l'explorateur"></span><label style="display:flex;gap:4px;align-items:center">IP <input id="exIp" placeholder="ex. 192.168.1.42" title="Adresse IP Ethernet de la carte : remplie automatiquement quand la carte est aussi branchée en USB. Vide = transferts par USB."></label><span id="exCount"></span><span id="exSel"></span><span id="exProg"><i></i></span><span id="exRate"></span><span id="exSpace"></span></div>
+      </div>
+      <div id="exMenu"></div>
+      <div id="exView"><div class="exvhead"><b id="exVName"></b><button id="exVSave">⬇ Enregistrer</button><button id="exVClose">✕</button></div><div id="exVBody"></div></div>
+    </div>
+    <div class="view" id="vAud">
+      <div id="aud">
+        <div class="audbar">
+          <button id="auOn">▶ Écouter les micros</button>
+          <label>Gain <select id="auGain"><option>1</option><option>2</option><option selected>4</option><option>8</option><option>16</option><option>32</option></select></label>
+          <label><input type="checkbox" id="auMon" checked> Haut-parleur du PC</label>
+          <span class="sep"></span>
+          <button id="auRec" disabled>⏺ Enregistrer</button>
+          <button id="auWav" disabled>⬇ WAV</button>
+          <span id="auInfo"></span>
+        </div>
+        <canvas id="auScope" width="1000" height="260"></canvas>
+        <div class="aumeter"><i id="auLvl"></i></div>
+        <canvas id="auHist" width="1000" height="90"></canvas>
+        <div class="hint" style="color:var(--mut);padding:0 12px">Son des 2 micros MEMS de la carte, 8 kHz mono (qualité téléphone, limite du port USB à 115200 bauds). Pendant l'écoute, le debug live est suspendu.</div>
+      </div>
+    </div>
+    <div class="view" id="vCons"><div id="console"><pre id="clog"></pre><div id="cin"><input id="cmd" placeholder="Texte à envoyer à la carte (ex. @S 3 25)"><button id="bSend">Envoyer</button><button data-c="@R">▶ Marche</button><button data-c="@X">■ Arrêt</button><button data-c="@?">Infos</button><button data-c="@E" title="Efface le programme enregistré dans la carte">Effacer prog.</button><button id="bClr">Effacer</button></div></div></div>
+  </div>
+  <div id="props"></div>
+</div>
+<div id="toast"></div>
+<script>
+'use strict';
+/* ================= Carte 32F746GDISCOVERY ================= */
+const PINS={D0:['C',7],D1:['C',6],D2:['G',6],D3:['B',4],D4:['G',7],D5:['I',0],D6:['H',6],D7:['I',3],D8:['I',2],D9:['A',15],D10:['A',8],D11:['B',15],D12:['B',14],D13:['I',1],D14:['B',9],D15:['B',8]};
+const ADCS={A0:['A',0,0],A1:['F',10,8],A2:['F',9,7],A3:['F',8,6],A4:['F',7,5],A5:['F',6,4]};
+const CATS={'Entrées':'#4caf50','Écran (entrées)':'#26c6da','Logique':'#7e57c2','Temporisation':'#ff9800','Compteurs':'#ef6c00','Calcul':'#42a5f5','Sorties':'#e53935','Écran (sorties)':'#00acc1','Communication':'#8d6e63','Audio':'#ec407a','Formules et courbes':'#26a69a'};
+const WTYPES={label:'Texte',button:'Bouton',slider:'Curseur',switch:'Interrupteur',bar:'Barre',led:'LED',rect:'Rectangle',circle:'Cercle',line:'Ligne',chart:'Graphique',input:'Saisie'};
+const SHAPES=['rect','circle','line'];
+
+/* ================= Définitions des blocs ================= */
+const DEFS={};
+function D(type,o){o.type=type;o.ins=o.ins||[];o.outs=o.outs||[];o.props=o.props||[];o.dflt=o.dflt||[];DEFS[type]=o}
+const on=v=>v!==0&&!isNaN(v);
+const f=v=>{v=+v;if(!isFinite(v))v=0;let s=String(v);if(!/[.eE]/.test(s))s+='.0';return s+'f'};
+const cs=s=>'"'+String(s).replace(/\\/g,'\\\\').replace(/"/g,'\\"').replace(/\n/g,'\\n')+'"';
+const pinOpts=Object.keys(PINS), adcOpts=Object.keys(ADCS);
+const wsel=t=>({k:'w',l:'Widget ('+[].concat(t).map(x=>WTYPES[x]).join(' / ')+')',t:'widget',wt:t});
+const PT={k:'pt',l:'Durée (ms)',t:'num',d:1000};
+
+D('CONST',{cat:'Entrées',label:'Constante',outs:['Q'],props:[{k:'v',l:'Valeur',t:'num',d:1}],
+  sub:p=>'= '+p.v, sim:(i,s,p)=>[+p.v||0],
+  decl:(p,id)=>`static float c${id} = ${f(p.v)};`, c:(I,O,p,id)=>`${O[0]} = c${id};`, live:true});
+D('USER_BTN',{cat:'Entrées',label:'Bouton USER',outs:['Q'],simIn:'bool',sub:()=>'PI11',
+  sim:(i,s,p,c,b)=>[b.simv?1:0], gpio:()=>[['I',11,'in','none']],
+  c:(I,O)=>`${O[0]} = (HAL_GPIO_ReadPin(GPIOI, GPIO_PIN_11) == GPIO_PIN_SET);`});
+D('DIN',{cat:'Entrées',label:'Entrée TOR',outs:['Q'],simIn:'bool',
+  props:[{k:'pin',l:'Broche Arduino',t:'sel',o:pinOpts,d:'D2'},{k:'pull',l:'Résistance',t:'sel',o:['none','up','down'],d:'up'},{k:'inv',l:'Inverser',t:'sel',o:['non','oui'],d:'non'}],
+  sub:p=>p.pin+' (P'+PINS[p.pin].join('')+')', sim:(i,s,p,c,b)=>[b.simv?1:0],
+  gpio:p=>[[...PINS[p.pin],'in',p.pull]],
+  c:(I,O,p)=>{const[pt,n]=PINS[p.pin];return `${O[0]} = (HAL_GPIO_ReadPin(GPIO${pt}, GPIO_PIN_${n}) ${p.inv==='oui'?'==':'!='} GPIO_PIN_RESET);`}});
+D('ADC',{cat:'Entrées',label:'Entrée analogique',outs:['Brut'],simIn:'num',
+  props:[{k:'pin',l:'Broche',t:'sel',o:adcOpts,d:'A0'}],
+  sub:p=>p.pin+' ADC3_IN'+ADCS[p.pin][2]+' (0..4095)', sim:(i,s,p,c,b)=>[+b.simv||0],
+  gpio:p=>[[ADCS[p.pin][0],ADCS[p.pin][1],'analog','none']], adc:true,
+  c:(I,O,p)=>`${O[0]} = s_adc_read(ADC_CHANNEL_${ADCS[p.pin][2]});`});
+D('HMI_BTN',{cat:'Écran (entrées)',label:'Bouton écran',outs:['Appui'],props:[wsel('button')],
+  sub:p=>p.w||'?', sim:(i,s,p,c)=>[c.ws(p.w).pressed?1:0], c:(I,O,p)=>`${O[0]} = ${wv(p.w,'button')};`});
+D('HMI_SLIDER',{cat:'Écran (entrées)',label:'Curseur écran',outs:['Val'],props:[wsel('slider')],
+  sub:p=>p.w||'?', sim:(i,s,p,c)=>[+c.ws(p.w).value||0], c:(I,O,p)=>`${O[0]} = ${wv(p.w,'slider')};`});
+D('HMI_SWITCH',{cat:'Écran (entrées)',label:'Interrupteur écran',outs:['Etat'],props:[wsel('switch')],
+  sub:p=>p.w||'?', sim:(i,s,p,c)=>[c.ws(p.w).checked?1:0], c:(I,O,p)=>`${O[0]} = ${wv(p.w,'switch')};`});
+
+const L2=(t,lab,fn,op)=>D(t,{cat:'Logique',label:lab,ins:['A','B'],outs:['Q'],sim:i=>[fn(on(i[0]),on(i[1]))?1:0],c:(I,O)=>`${O[0]} = (${I[0]} != 0) ${op} (${I[1]} != 0);`});
+L2('AND','ET',(a,b)=>a&&b,'&&');L2('OR','OU',(a,b)=>a||b,'||');L2('XOR','OU exclusif',(a,b)=>a!==b,'!=');
+D('NOT',{cat:'Logique',label:'NON',ins:['A'],outs:['Q'],sim:i=>[on(i[0])?0:1],c:(I,O)=>`${O[0]} = (${I[0]} == 0);`});
+D('SR',{cat:'Logique',label:'Bascule SR',ins:['S','R'],outs:['Q'],sub:()=>'S prioritaire',
+  sim:(i,s)=>{if(on(i[0]))s.q=1;else if(on(i[1]))s.q=0;return[s.q?1:0]},
+  decl:(p,id)=>`static uint8_t s${id}_q;`, c:(I,O,p,id)=>`if (${I[0]} != 0) s${id}_q = 1; else if (${I[1]} != 0) s${id}_q = 0;\n${O[0]} = s${id}_q;`});
+D('RTRIG',{cat:'Logique',label:'Front montant',ins:['IN'],outs:['Q'],
+  sim:(i,s)=>{const x=on(i[0]),r=x&&!s.p;s.p=x;return[r?1:0]},
+  decl:(p,id)=>`static uint8_t s${id}_p;`, c:(I,O,p,id)=>`${O[0]} = (${I[0]} != 0 && !s${id}_p);\ns${id}_p = (${I[0]} != 0);`});
+D('FTRIG',{cat:'Logique',label:'Front descendant',ins:['IN'],outs:['Q'],
+  sim:(i,s)=>{const x=on(i[0]),r=!x&&s.p;s.p=x;return[r?1:0]},
+  decl:(p,id)=>`static uint8_t s${id}_p;`, c:(I,O,p,id)=>`${O[0]} = (${I[0]} == 0 && s${id}_p);\ns${id}_p = (${I[0]} != 0);`});
+
+D('TON',{cat:'Temporisation',label:'TON retard montée',ins:['IN'],outs:['Q','ET'],props:[PT],sub:p=>p.pt+' ms',
+  sim:(i,s,p,c)=>{const P=+p.pt;if(on(i[0])){if(!s.r){s.r=1;s.t=c.now}const e=Math.min(c.now-s.t,P);return[e>=P?1:0,e]}s.r=0;return[0,0]},
+  decl:(p,id)=>`static uint32_t s${id}_t; static uint8_t s${id}_r;`,
+  c:(I,O,p,id)=>`if (${I[0]} != 0) {\n  if (!s${id}_r) { s${id}_r = 1; s${id}_t = now; }\n  uint32_t e = now - s${id}_t; if (e > ${p.pt|0}u) e = ${p.pt|0}u;\n  ${O[0]} = (e >= ${p.pt|0}u); ${O[1]} = (float)e;\n} else { s${id}_r = 0; ${O[0]} = 0; ${O[1]} = 0; }`});
+D('TOF',{cat:'Temporisation',label:'TOF retard chute',ins:['IN'],outs:['Q','ET'],props:[PT],sub:p=>p.pt+' ms',
+  sim:(i,s,p,c)=>{const P=+p.pt;if(on(i[0])){s.r=1;s.t=c.now;return[1,0]}if(s.r){const e=c.now-s.t;if(e>=P){s.r=0;return[0,0]}return[1,e]}return[0,0]},
+  decl:(p,id)=>`static uint32_t s${id}_t; static uint8_t s${id}_r;`,
+  c:(I,O,p,id)=>`if (${I[0]} != 0) { s${id}_r = 1; s${id}_t = now; ${O[0]} = 1; ${O[1]} = 0; }\nelse if (s${id}_r) { uint32_t e = now - s${id}_t; if (e >= ${p.pt|0}u) { s${id}_r = 0; ${O[0]} = 0; ${O[1]} = 0; } else { ${O[0]} = 1; ${O[1]} = (float)e; } }\nelse { ${O[0]} = 0; ${O[1]} = 0; }`});
+D('TP',{cat:'Temporisation',label:'TP impulsion',ins:['IN'],outs:['Q','ET'],props:[PT],sub:p=>p.pt+' ms',
+  sim:(i,s,p,c)=>{const x=on(i[0]);if(x&&!s.p&&!s.a){s.a=1;s.t=c.now}s.p=x;let e=0;if(s.a){e=c.now-s.t;if(e>=+p.pt){s.a=0;e=0}}return[s.a?1:0,e]},
+  decl:(p,id)=>`static uint32_t s${id}_t; static uint8_t s${id}_a, s${id}_p;`,
+  c:(I,O,p,id)=>`uint8_t in = (${I[0]} != 0);\nif (in && !s${id}_p && !s${id}_a) { s${id}_a = 1; s${id}_t = now; }\ns${id}_p = in; ${O[1]} = 0;\nif (s${id}_a) { uint32_t e = now - s${id}_t; if (e >= ${p.pt|0}u) s${id}_a = 0; else ${O[1]} = (float)e; }\n${O[0]} = s${id}_a;`});
+D('CLOCK',{cat:'Temporisation',label:'Horloge',ins:['EN'],dflt:[1],outs:['Q'],props:[{k:'per',l:'Période (ms)',t:'num',d:1000}],sub:p=>p.per+' ms',
+  sim:(i,s,p,c)=>{const h=Math.max(1,Math.round(p.per/2));return[on(i[0])?Math.floor(c.now/h)%2:0]},
+  c:(I,O,p)=>`${O[0]} = (${I[0]} != 0) ? (float)((now / ${Math.max(1,Math.round(p.per/2))}u) % 2u) : 0;`});
+
+D('CTU',{cat:'Compteurs',label:'Compteur CTU',ins:['CU','R'],outs:['Q','CV'],props:[{k:'pv',l:'Présélection',t:'num',d:10}],sub:p=>'PV='+p.pv,
+  sim:(i,s,p)=>{s.cv=s.cv||0;const x=on(i[0]);if(on(i[1]))s.cv=0;else if(x&&!s.p)s.cv++;s.p=x;return[s.cv>=+p.pv?1:0,s.cv]},
+  decl:(p,id)=>`static int32_t s${id}_cv; static uint8_t s${id}_p;`,
+  c:(I,O,p,id)=>`uint8_t cu = (${I[0]} != 0);\nif (${I[1]} != 0) s${id}_cv = 0; else if (cu && !s${id}_p) s${id}_cv++;\ns${id}_p = cu; ${O[0]} = (s${id}_cv >= ${p.pv|0}); ${O[1]} = (float)s${id}_cv;`});
+D('CTD',{cat:'Compteurs',label:'Décompteur CTD',ins:['CD','LD'],outs:['Q','CV'],props:[{k:'pv',l:'Présélection',t:'num',d:10}],sub:p=>'PV='+p.pv,
+  sim:(i,s,p)=>{if(s.cv===undefined)s.cv=+p.pv;const x=on(i[0]);if(on(i[1]))s.cv=+p.pv;else if(x&&!s.p)s.cv--;s.p=x;return[s.cv<=0?1:0,s.cv]},
+  decl:(p,id)=>`static int32_t s${id}_cv = ${p.pv|0}; static uint8_t s${id}_p;`,
+  c:(I,O,p,id)=>`uint8_t cd = (${I[0]} != 0);\nif (${I[1]} != 0) s${id}_cv = ${p.pv|0}; else if (cd && !s${id}_p) s${id}_cv--;\ns${id}_p = cd; ${O[0]} = (s${id}_cv <= 0); ${O[1]} = (float)s${id}_cv;`});
+
+const CMP=(t,lab,fn,op)=>D(t,{cat:'Calcul',label:lab,ins:['A','B'],outs:['Q'],sim:i=>[fn(i[0],i[1])?1:0],c:(I,O)=>`${O[0]} = (${I[0]} ${op} ${I[1]});`});
+CMP('GT','A > B',(a,b)=>a>b,'>');CMP('LT','A < B',(a,b)=>a<b,'<');CMP('GE','A ≥ B',(a,b)=>a>=b,'>=');CMP('EQ','A = B',(a,b)=>a===b,'==');
+const MATH=(t,lab,fn,op)=>D(t,{cat:'Calcul',label:lab,ins:['A','B'],outs:['Q'],sim:i=>[fn(i[0],i[1])],c:(I,O)=>`${O[0]} = ${I[0]} ${op} ${I[1]};`});
+MATH('ADD','A + B',(a,b)=>a+b,'+');MATH('SUB','A − B',(a,b)=>a-b,'-');MATH('MUL','A × B',(a,b)=>a*b,'*');
+D('DIV',{cat:'Calcul',label:'A ÷ B',ins:['A','B'],outs:['Q'],sim:i=>[i[1]?i[0]/i[1]:0],c:(I,O)=>`${O[0]} = (${I[1]} != 0) ? ${I[0]} / ${I[1]} : 0;`});
+D('SCALE',{cat:'Calcul',label:'Mise à l\'échelle',ins:['IN'],outs:['Q'],
+  props:[{k:'i0',l:'Entrée min',t:'num',d:0},{k:'i1',l:'Entrée max',t:'num',d:4095},{k:'o0',l:'Sortie min',t:'num',d:0},{k:'o1',l:'Sortie max',t:'num',d:100}],
+  sub:p=>`${p.i0}..${p.i1} → ${p.o0}..${p.o1}`,
+  sim:(i,s,p)=>{const d=p.i1-p.i0;return[d?+p.o0+(i[0]-p.i0)*(p.o1-p.o0)/d:+p.o0]},
+  c:(I,O,p)=>{const d=p.i1-p.i0;return d?`${O[0]} = ${f(p.o0)} + (${I[0]} - ${f(p.i0)}) * ${f((p.o1-p.o0)/d)};`:`${O[0]} = ${f(p.o0)};`}});
+D('LIMIT',{cat:'Calcul',label:'Limite',ins:['IN'],outs:['Q'],props:[{k:'lo',l:'Min',t:'num',d:0},{k:'hi',l:'Max',t:'num',d:100}],sub:p=>`[${p.lo} ; ${p.hi}]`,
+  sim:(i,s,p)=>[Math.min(+p.hi,Math.max(+p.lo,i[0]))],
+  c:(I,O,p)=>`float x = ${I[0]}; if (x < ${f(p.lo)}) x = ${f(p.lo)}; if (x > ${f(p.hi)}) x = ${f(p.hi)}; ${O[0]} = x;`});
+D('SEL',{cat:'Calcul',label:'Sélecteur',ins:['G','A','B'],outs:['Q'],sub:()=>'G=0→A  G=1→B',sim:i=>[on(i[0])?i[2]:i[1]],c:(I,O)=>`${O[0]} = (${I[0]} != 0) ? ${I[2]} : ${I[1]};`});
+
+D('LD1',{cat:'Sorties',label:'LED LD1 (verte)',ins:['IN'],sub:()=>'PI1',gpio:()=>[['I',1,'out','none']],
+  sim:(i,s)=>{s.st=on(i[0])?'● ON':'○ off';return[]},
+  c:I=>`HAL_GPIO_WritePin(GPIOI, GPIO_PIN_1, (${I[0]} != 0) ? GPIO_PIN_SET : GPIO_PIN_RESET);`});
+D('DOUT',{cat:'Sorties',label:'Sortie TOR',ins:['IN'],props:[{k:'pin',l:'Broche Arduino',t:'sel',o:pinOpts,d:'D7'},{k:'inv',l:'Inverser',t:'sel',o:['non','oui'],d:'non'}],
+  sub:p=>p.pin+' (P'+PINS[p.pin].join('')+')', gpio:p=>[[...PINS[p.pin],'out','none']],
+  sim:(i,s)=>{s.st=on(i[0])?'● ON':'○ off';return[]},
+  c:(I,O,p)=>{const[pt,n]=PINS[p.pin];const a=p.inv==='oui'?['RESET','SET']:['SET','RESET'];return `HAL_GPIO_WritePin(GPIO${pt}, GPIO_PIN_${n}, (${I[0]} != 0) ? GPIO_PIN_${a[0]} : GPIO_PIN_${a[1]});`}});
+D('HMI_LABEL',{cat:'Écran (sorties)',label:'Afficher valeur',ins:['IN'],props:[wsel('label'),{k:'pre',l:'Préfixe',t:'text',d:''},{k:'suf',l:'Suffixe',t:'text',d:''},{k:'dec',l:'Décimales',t:'sel',o:['0','1','2','3','4','5','6'],d:'1'}],
+  sub:p=>p.w||'?', sim:(i,s,p,c)=>{if(p.w)c.ws(p.w).text=p.pre+fmt(i[0],+p.dec)+p.suf;return[]},
+  decl:(p,id)=>`static float s${id}_l = -1e30f;`,
+  c:(I,O,p,id)=>p.w?`if (${I[0]} != s${id}_l) {\n  char b[64]; size_t n = strlen(${cs(p.pre)});\n  s${id}_l = ${I[0]};\n  memcpy(b, ${cs(p.pre)}, n);\n  n += (size_t)s_fmt(b + n, ${I[0]}, ${p.dec|0});\n  strcpy(b + n, ${cs(p.suf)});\n  lv_label_set_text(w_${p.w}, b);\n}`:'/* widget non choisi */'});
+D('HMI_BAR',{cat:'Écran (sorties)',label:'Barre',ins:['IN'],props:[wsel('bar')],sub:p=>p.w||'?',
+  sim:(i,s,p,c)=>{if(p.w)c.ws(p.w).value=i[0];return[]},
+  decl:(p,id)=>`static float s${id}_l = -1e30f;`,
+  c:(I,O,p,id)=>p.w?`if (${I[0]} != s${id}_l) { s${id}_l = ${I[0]}; lv_bar_set_value(w_${p.w}, (int32_t)${I[0]}, LV_ANIM_OFF); }`:'/* widget non choisi */'});
+D('HMI_LED',{cat:'Écran (sorties)',label:'LED écran',ins:['IN'],props:[wsel('led')],sub:p=>p.w||'?',
+  sim:(i,s,p,c)=>{if(p.w)c.ws(p.w).on=on(i[0]);return[]},
+  decl:(p,id)=>`static uint8_t s${id}_l = 2;`,
+  c:(I,O,p,id)=>p.w?`uint8_t o = (${I[0]} != 0);\nif (o != s${id}_l) { s${id}_l = o; if (o) lv_led_on(w_${p.w}); else lv_led_off(w_${p.w}); }`:'/* widget non choisi */'});
+
+D('PRINT',{cat:'Communication',label:'Écrire série USB',ins:['TRIG','VAL'],props:[{k:'txt',l:'Texte',t:'text',d:'Valeur = '}],sub:p=>'"'+p.txt+'"',
+  sim:(i,s,p,c)=>{const x=on(i[0]);if(x&&!s.p)c.log(p.txt+fmt(i[1],2));s.p=x;return[]},
+  decl:(p,id)=>`static uint8_t s${id}_p;`,
+  c:(I,O,p,id)=>`uint8_t t = (${I[0]} != 0);\nif (t && !s${id}_p) {\n  char b[96]; size_t n = strlen(${cs(p.txt)});\n  memcpy(b, ${cs(p.txt)}, n);\n  n += (size_t)s_fmt(b + n, ${I[1]}, 2);\n  strcpy(b + n, "\\r\\n"); s_print(b);\n}\ns${id}_p = t;`});
+D('SD_LOG',{cat:'Communication',label:'Journal microSD',ins:['TRIG','VAL'],props:[{k:'file',l:'Fichier',t:'text',d:'log.csv'}],sub:p=>p.file,needs:'FATFS',
+  sim:(i,s,p,c)=>{const x=on(i[0]);if(x&&!s.p)c.log('[SD '+p.file+'] '+Math.round(c.now)+';'+fmt(i[1],3));s.p=x;return[]},
+  decl:(p,id)=>`static uint8_t s${id}_p;`,
+  c:(I,O,p,id)=>`uint8_t t = (${I[0]} != 0);\n#ifdef STUDIO_USE_FATFS\nif (t && !s${id}_p) {\n  char b[48]; int n = s_fmt(b, (float)now, 0); b[n++] = ';';\n  n += s_fmt(b + n, ${I[1]}, 3); strcpy(b + n, "\\r\\n");\n  s_sd_append(${cs(p.file)}, b);\n}\n#endif\ns${id}_p = t;`});
+D('UDP_SEND',{cat:'Communication',label:'Envoi UDP (Ethernet)',ins:['TRIG','VAL'],props:[{k:'ip',l:'IP destination',t:'text',d:'192.168.1.10'},{k:'port',l:'Port',t:'num',d:5000},{k:'txt',l:'Texte',t:'text',d:'val='}],
+  sub:p=>p.ip+':'+p.port,needs:'LWIP',
+  sim:(i,s,p,c)=>{const x=on(i[0]);if(x&&!s.p)c.log('[UDP '+p.ip+':'+p.port+'] '+p.txt+fmt(i[1],2));s.p=x;return[]},
+  decl:(p,id)=>`static uint8_t s${id}_p;`,
+  c:(I,O,p,id)=>`uint8_t t = (${I[0]} != 0);\n#ifdef STUDIO_USE_LWIP\nif (t && !s${id}_p) {\n  char b[96]; size_t n = strlen(${cs(p.txt)});\n  memcpy(b, ${cs(p.txt)}, n);\n  n += (size_t)s_fmt(b + n, ${I[1]}, 2); b[n] = 0;\n  s_udp_send(${cs(p.ip)}, ${p.port|0}u, b);\n}\n#endif\ns${id}_p = t;`});
+
+D('MIC',{cat:'Audio',label:'Micros (niveau)',outs:['dB','Crête'],simIn:'num',audio:true,sub:()=>'MEMS U20/U21 · 0..90 dB',
+  sim:(i,s,p,c,b)=>{const m=micLevel();return m?[m.db,m.peak]:[+b.simv||0,0]},
+  c:(I,O)=>`${O[0]} = audio_mic_db();\n${O[1]} = audio_mic_peak();`});
+D('TONE',{cat:'Audio',label:'Son continu',ins:['EN','FREQ'],dflt:[1,440],audio:true,voice:true,props:[{k:'vol',l:'Volume (0..100)',t:'num',d:50}],sub:p=>'vol '+p.vol+' · prise casque CN10',
+  sim:(i,s,p,c,b)=>{simVoice(b.id,i[1],+p.vol,on(i[0]));s.st=on(i[0])?'♪ '+Math.round(i[1])+' Hz':'';return[]},
+  c:(I,O,p,id,v)=>`audio_voice(${v}, ${I[1]}, ${f(p.vol)}, ${I[0]} != 0);`});
+D('BEEP',{cat:'Audio',label:'Bip',ins:['TRIG'],audio:true,voice:true,
+  props:[{k:'freq',l:'Fréquence (Hz)',t:'num',d:1000},{k:'dur',l:'Durée (ms)',t:'num',d:150},{k:'vol',l:'Volume (0..100)',t:'num',d:60}],sub:p=>p.freq+' Hz · '+p.dur+' ms',
+  sim:(i,s,p,c,b)=>{const x=on(i[0]);if(x&&!s.p){s.a=1;s.t=c.now}s.p=x;if(s.a&&c.now-s.t>=+p.dur)s.a=0;simVoice(b.id,+p.freq,+p.vol,!!s.a);s.st=s.a?'♪ bip':'';return[]},
+  decl:(p,id)=>`static uint32_t s${id}_t; static uint8_t s${id}_a, s${id}_p;`,
+  c:(I,O,p,id,v)=>`uint8_t x = (${I[0]} != 0);\nif (x && !s${id}_p) { s${id}_a = 1; s${id}_t = now; }\ns${id}_p = x;\nif (s${id}_a && now - s${id}_t >= ${p.dur|0}u) s${id}_a = 0;\naudio_voice(${v}, ${f(p.freq)}, ${f(p.vol)}, s${id}_a);`});
+
+/* ================= Formules (même grammaire que expr.c du firmware) ================= */
+const XFN={sin:[Math.sin,1],cos:[Math.cos,1],tan:[Math.tan,1],asin:[Math.asin,1],acos:[Math.acos,1],atan:[Math.atan,1],sinh:[Math.sinh,1],cosh:[Math.cosh,1],tanh:[Math.tanh,1],
+  sqrt:[Math.sqrt,1],exp:[Math.exp,1],ln:[Math.log,1],log:[Math.log10,1],abs:[Math.abs,1],floor:[Math.floor,1],ceil:[Math.ceil,1],round:[Math.round,1],
+  atan2:[Math.atan2,2],min:[Math.min,2],max:[Math.max,2],pow:[Math.pow,2]};
+function exprCompile(src){
+  const out=[],st=[];let i=0,prev=false,depth=0;const s=String(src||'');
+  const P=o=>o==='+'||o==='-'?1:o==='neg'?2:o==='*'||o==='/'||o==='%'?3:o==='^'?5:0;
+  const isF=o=>typeof o==='object'&&o.f;
+  const emit=t=>{out.push(t);depth+=1-(t.n??0);if(depth<1)throw i};
+  const opArgs=o=>o==='neg'?1:2;
+  const pop=()=>{const o=st.pop();emit(isF(o)?{f:o.f,n:o.n}:{o,n:opArgs(o)})};
+  const implicit=()=>{if(prev){while(st.length&&st.at(-1)!=='('&&!isF(st.at(-1))&&P(st.at(-1))>=3)pop();st.push('*')}};
+  try{
+    while(i<s.length){const c=s[i];
+      if(c===' '||c==='\t'){i++;continue}
+      if(/[0-9]/.test(c)||(c==='.'&&/[0-9]/.test(s[i+1]||''))){const m=s.slice(i).match(/^(\d*\.?\d*)([eE][+-]?\d+)?/);implicit();emit({v:parseFloat(m[0]),n:0});i+=m[0].length;prev=true;continue}
+      if(/[a-zA-Z]/.test(c)){const m=s.slice(i).match(/^[a-zA-Z0-9]+/)[0];const id=m.toLowerCase();if(m.length>7)throw i;implicit();i+=m.length;
+        if(id==='x'||id==='a'||id==='b'){emit({x:id,n:0});prev=true;continue}
+        if(id==='pi'){emit({v:3.14159265,n:0});prev=true;continue}
+        if(id==='e'){emit({v:2.71828183,n:0});prev=true;continue}
+        const F=XFN[id];if(!F)throw i;while(s[i]===' ')i++;if(s[i]!=='(')throw i;st.push({f:F[0],n:F[1]});st.push('(');i++;prev=false;continue}
+      if(c==='('){implicit();st.push('(');i++;prev=false;continue}
+      if(c===')'||c===','){while(st.length&&st.at(-1)!=='(')pop();if(!st.length||!prev)throw i;
+        if(c===')'){st.pop();if(st.length&&isF(st.at(-1)))pop();prev=true}else{if(st.length<2||!isF(st.at(-2))||st.at(-2).n!==2)throw i;prev=false}i++;continue}
+      let op='+-*/%^'.includes(c)?c:null;if(!op)throw i;
+      if(!prev){if(op==='-')op='neg';else if(op==='+'){i++;continue}else throw i}
+      if(op!=='neg')while(st.length&&st.at(-1)!=='('&&!isF(st.at(-1))&&(P(st.at(-1))>P(op)||(P(st.at(-1))===P(op)&&op!=='^')))pop();
+      st.push(op);i++;prev=false}
+    if(!prev)throw i;while(st.length){if(st.at(-1)==='(')throw i;pop()}if(depth!==1)throw i;
+    return{rpn:out}}catch(e){return{err:(typeof e==='number'?e:i)+1}}}
+function exprEval(c,x,a,b){if(!c||!c.rpn)return NaN;const S=[];
+  for(const t of c.rpn){if('v' in t)S.push(t.v);else if(t.x)S.push(t.x==='x'?x:t.x==='a'?a:b);
+    else if(t.f){if(t.n===2){const u=S.pop(),w=S.pop();S.push(t.f(w,u))}else S.push(t.f(S.pop()))}
+    else if(t.o==='neg')S.push(-S.pop());
+    else{const u=S.pop(),w=S.pop();S.push(t.o==='+'?w+u:t.o==='-'?w-u:t.o==='*'?w*u:t.o==='/'?w/u:t.o==='%'?w%u:Math.pow(w,u))}}
+  return S.length===1?Math.fround(S[0]):NaN}
+const exprCache=new Map;function exprC(s){let c=exprCache.get(s);if(!c){c=exprCompile(s);exprCache.set(s,c)}return c}
+
+/* ================= Audio (simulation WebAudio) ================= */
+let AC=null,VO={},micAn=null,micBuf=null;
+function audioCtx(){if(!AC)AC=new(window.AudioContext||window.webkitAudioContext)();if(AC.state==='suspended')AC.resume();return AC}
+function simVoice(id,freq,vol,act){try{const ac=audioCtx();let v=VO[id];
+  if(!v){const o=ac.createOscillator(),g=ac.createGain();g.gain.value=0;o.connect(g);g.connect(ac.destination);o.start();v=VO[id]={o,g}}
+  v.o.frequency.setTargetAtTime(Math.min(7900,Math.max(20,+freq||20)),ac.currentTime,0.005);
+  v.g.gain.setTargetAtTime(act?Math.min(100,Math.max(0,vol))/100*0.25:0,ac.currentTime,0.01)}catch(e){}}
+function simAudioStop(){for(const k in VO){try{VO[k].o.stop()}catch(e){}}VO={}}
+async function usePcMic(){try{const st=await navigator.mediaDevices.getUserMedia({audio:true});const ac=audioCtx();
+  micAn=ac.createAnalyser();micAn.fftSize=512;micBuf=new Float32Array(512);ac.createMediaStreamSource(st).connect(micAn);toast('Micro du PC utilisé pour la simulation')}catch(e){toast('Micro du PC refusé ou absent')}}
+function micLevel(){if(!micAn)return null;micAn.getFloatTimeDomainData(micBuf);let a=0,pk=0;for(const x of micBuf){a+=x*x;pk=Math.max(pk,Math.abs(x))}
+  const r=Math.sqrt(a/micBuf.length);return{db:r>1/32768?Math.max(0,20*Math.log10(r)+90):0,peak:Math.round(pk*32767)}}
+
+D('HMI_COLOR',{cat:'Écran (sorties)',label:'Couleur forme',ins:['IN'],
+  props:[wsel(SHAPES),{k:'con',l:'Couleur si 1',t:'color',d:'#4caf50'},{k:'coff',l:'Couleur si 0',t:'color',d:'#f44336'}],sub:p=>p.w||'?',
+  sim:(i,s,p,c)=>{if(p.w)c.ws(p.w).color=on(i[0])?p.con:p.coff;return[]},
+  decl:(p,id)=>`static int8_t s${id}_l = -1;`,
+  c:(I,O,p,id)=>{const W=P.widgets.find(w=>w.id===p.w&&SHAPES.includes(w.type));if(!W)return'/* forme non choisie */';
+    const hx=c=>'0x'+String(c).replace('#','').toUpperCase();
+    return `uint8_t x = (${I[0]} != 0);\nif (x != s${id}_l) { s${id}_l = (int8_t)x; lv_obj_set_style_${W.type==='line'?'line':'bg'}_color(w_${W.id}, lv_color_hex(x ? ${hx(p.con)} : ${hx(p.coff)}), 0); }`}});
+
+D('FORMULA',{cat:'Formules et courbes',label:'Formule y = f(x,a,b)',ins:['x','a','b'],outs:['y'],props:[{k:'expr',l:'Formule (variables x, a, b)',t:'text',d:'a*sin(x)+b'}],
+  sub:p=>p.expr, sim:(i,s,p)=>[exprEval(exprC(p.expr),i[0],i[1],i[2])],
+  decl:(p,id)=>`static expr_t e${id}; static uint8_t e${id}_ok;`, init:(p,id)=>`e${id}_ok = (expr_compile(&e${id}, ${cs(p.expr)}) == 0);`,
+  c:(I,O,p,id)=>`${O[0]} = e${id}_ok ? expr_eval(&e${id}, ${I[0]}, ${I[1]}, ${I[2]}) : NAN;`});
+D('EVAL',{cat:'Formules et courbes',label:'Calculer la saisie',ins:['TRIG','x'],outs:['Résultat'],props:[wsel('input')],sub:p=>(p.w||'?')+' → résultat',
+  sim:(i,s,p,c)=>{const x=on(i[0]);if(x&&!s.p)s.r=exprEval(exprC(c.ws(p.w).text??''),i[1],0,0);s.p=x;return[s.r??0]},
+  decl:(p,id)=>`static uint8_t s${id}_p;`,
+  c:(I,O,p,id)=>p.w?`uint8_t t = (${I[0]} != 0);\nif (t && !s${id}_p) { expr_t ex; ${O[0]} = expr_compile(&ex, lv_textarea_get_text(w_${p.w})) == 0 ? expr_eval(&ex, ${I[1]}, 0, 0) : NAN; }\ns${id}_p = t;`:'/* saisie non choisie */'});
+D('PLOT',{cat:'Formules et courbes',label:'Tracer une courbe',ins:['TRIG','XMIN','XMAX'],dflt:[0,-10,10],outs:['OK'],
+  props:[wsel('chart'),{k:'src',l:'Formule tirée de la saisie',t:'widget',wt:'input'},{k:'expr',l:'… ou formule fixe y = f(x)',t:'text',d:'sin(x)'}],
+  sub:p=>(p.src?p.src:'y='+p.expr)+' → '+(p.w||'?'),
+  sim:(i,s,p,c)=>{const x=on(i[0]);if(x&&!s.p&&p.w){const W=P.widgets.find(w=>w.id===p.w);const ex=exprC(p.src?(c.ws(p.src).text??''):p.expr);s.ok=0;
+      if(W&&ex.rpn){const n=Math.max(10,Math.min(400,W.value|0||100)),x0=i[1],x1=i[2]===i[1]?i[1]+1:i[2],ys=[];
+        for(let k=0;k<n;k++)ys.push(exprEval(ex,x0+(x1-x0)*k/(n-1),0,0));plotScale(c.ws(p.w),ys,x0,x1);s.ok=1}}
+    s.p=x;return[s.ok||0]},
+  decl:(p,id)=>`static uint8_t s${id}_p; static float s${id}_ok;${p.src?'':` static expr_t e${id}; static uint8_t e${id}_ok;`}`,
+  init:(p,id)=>p.src?'':`e${id}_ok = (expr_compile(&e${id}, ${cs(p.expr)}) == 0);`,
+  c:(I,O,p,id)=>{const W=P.widgets.find(w=>w.id===p.w&&w.type==='chart');if(!W)return'/* graphique non choisi */';
+    const ex=p.src?`expr_t ex; const expr_t *pe = expr_compile(&ex, lv_textarea_get_text(w_${p.src})) == 0 ? &ex : NULL;`:`const expr_t *pe = e${id}_ok ? &e${id} : NULL;`;
+    return `uint8_t t = (${I[0]} != 0);\nif (t && !s${id}_p) { ${ex} s${id}_ok = pe ? (float)s_plot(&c_${W.id}, pe, ${I[1]}, ${I[2]}) : 0; }\ns${id}_p = t; ${O[0]} = s${id}_ok;`}});
+D('CHART_ADD',{cat:'Formules et courbes',label:'Courbe défilante',ins:['VAL','EN'],dflt:[0,1],props:[wsel('chart'),{k:'per',l:'Un point toutes les (ms)',t:'num',d:100}],sub:p=>(p.w||'?')+' · '+p.per+' ms',
+  sim:(i,s,p,c)=>{if(p.w&&on(i[1])&&(s.t===undefined||c.now-s.t>=+p.per)){s.t=c.now;const W=P.widgets.find(w=>w.id===p.w);const ws=c.ws(p.w);
+      if(W){const n=Math.max(10,Math.min(400,W.value|0||100));if(!ws.roll){ws.roll=[];ws.pts=null;ws.ymin=+W.min;ws.ymax=+W.max>+W.min?+W.max:+W.min+1;ws.lt=fmt(ws.ymax,1);ws.lb=fmt(ws.ymin,1);ws.lx=''}
+        ws.roll.push(i[0]);if(ws.roll.length>n)ws.roll.shift();ws.pts=ws.roll.slice()}}return[]},
+  decl:(p,id)=>`static uint32_t s${id}_t;`,
+  c:(I,O,p,id)=>{const W=P.widgets.find(w=>w.id===p.w&&w.type==='chart');if(!W)return'/* graphique non choisi */';
+    return `if (${I[1]} != 0 && now - s${id}_t >= ${Math.max(1,p.per|0)}u) { s${id}_t = now; lv_chart_set_next_value(c_${W.id}.o, c_${W.id}.ser, (int32_t)(${I[0]} * 1000.0f)); }`}});
+function plotScale(ws,ys,x0,x1){let lo=Infinity,hi=-Infinity;ys.forEach(y=>{if(isFinite(y)){lo=Math.min(lo,y);hi=Math.max(hi,y)}});
+  if(lo>hi){lo=-1;hi=1}if(hi-lo<1e-6){hi+=.5;lo-=.5}const m=(hi-lo)*.05;lo-=m;hi+=m;
+  Object.assign(ws,{pts:ys,ymin:lo,ymax:hi,lt:fmt(hi,2),lb:fmt(lo,2),lx:fmt(x0,2)+' .. '+fmt(x1,2),roll:null})}
+
+function fmt(v,d){v=+v;if(isNaN(v))return'Erreur';if(!isFinite(v))return v>0?'inf':'-inf';return v.toFixed(d)}
+function wv(w,t){const W=P.widgets.find(x=>x.id===w&&x.type===t);return W?'s_'+w:'0.0f /* widget absent */'}
+
+/* ================= Projet ================= */
+let P;
+function newProject(){
+  P={version:1,board:'STM32F746G-DISCO',cycle:10,nextId:1,blocks:[],wires:[],widgets:[],screen:{bg:'#101820'}};
+}
+function demo(){
+  newProject();
+  P.widgets=[
+    {id:'titre',type:'label',x:16,y:10,w:300,h:30,text:'STM32 Studio',color:'#03a9f4',font:28},
+    {id:'btnMarche',type:'button',x:16,y:60,w:130,h:50,text:'MARCHE',color:'#2e7d32',font:20},
+    {id:'btnArret',type:'button',x:16,y:124,w:130,h:50,text:'ARRET',color:'#c62828',font:20},
+    {id:'ledMoteur',type:'led',x:180,y:70,w:36,h:36,color:'#00e676'},
+    {id:'txtCompte',type:'label',x:180,y:130,w:280,h:28,text:'Cycles : 0',color:'#ffffff',font:20},
+    {id:'consigne',type:'slider',x:16,y:210,w:300,h:24,color:'#ff9800',min:0,max:100,value:40},
+    {id:'barre',type:'bar',x:340,y:210,w:120,h:24,color:'#ff9800',min:0,max:100,value:0},
+    {id:'txtMicro',type:'label',x:340,y:60,w:130,h:24,text:'Micro : 0 dB',color:'#ec407a',font:14},
+  ];
+  const a=(t,x,y,p)=>addBlock(t,x,y,p);
+  const b1=a('HMI_BTN',40,40,{w:'btnMarche'}), b2=a('HMI_BTN',40,130,{w:'btnArret'});
+  const sr=a('SR',240,60), l=a('HMI_LED',440,40,{w:'ledMoteur'}), ld=a('LD1',440,110);
+  const ck=a('CLOCK',240,200,{per:1000}), an=a('AND',440,200), ct=a('CTU',620,200,{pv:9999});
+  const lb=a('HMI_LABEL',800,200,{w:'txtCompte',pre:'Cycles : ',dec:'0'});
+  const sl=a('HMI_SLIDER',40,330,{w:'consigne'}), br=a('HMI_BAR',240,330,{w:'barre'});
+  const w=(b,o,c,i)=>P.wires.push({f:b.id,o,t:c.id,i});
+  const bp=a('BEEP',240,450,{freq:880,dur:120,vol:60}), mic=a('MIC',620,40), lm=a('HMI_LABEL',800,40,{w:'txtMicro',pre:'Micro : ',suf:' dB',dec:'0'});
+  w(b1,0,sr,0);w(b2,0,sr,1);w(b1,0,bp,0);w(mic,0,lm,0);w(sr,0,l,0);w(sr,0,ld,0);w(ck,0,an,0);w(sr,0,an,1);w(an,0,ct,0);w(ct,1,lb,0);w(sl,0,br,0);
+}
+function addBlock(t,x,y,p){
+  const d=DEFS[t],props={};d.props.forEach(q=>props[q.k]=q.d!==undefined?q.d:'');
+  if(!p||!('w' in p)){const wp=d.props.find(q=>q.t==='widget');if(wp){const W=P.widgets.find(z=>[].concat(wp.wt).includes(z.type));if(W)props.w=W.id}}
+  const b={id:P.nextId++,type:t,x:Math.round(x),y:Math.round(y),p:Object.assign(props,p||{}),simv:0};
+  P.blocks.push(b);return b;
+}
+const blk=id=>P.blocks.find(b=>b.id===id);
+
+/* ================= Graphe / tri topologique ================= */
+function topo(){
+  const ind={},adj={};P.blocks.forEach(b=>{ind[b.id]=0;adj[b.id]=[]});
+  P.wires.forEach(w=>{if(ind[w.t]!==undefined&&adj[w.f]){adj[w.f].push(w.t);ind[w.t]++}});
+  const q=P.blocks.filter(b=>!ind[b.id]).map(b=>b.id),out=[];
+  while(q.length){const n=q.shift();out.push(n);adj[n].forEach(m=>{if(--ind[m]===0)q.push(m)})}
+  return{order:out.map(blk),cycle:out.length<P.blocks.length};
+}
+function wouldCycle(from,to){
+  if(from===to)return true;const seen=new Set,st=[to];
+  while(st.length){const n=st.pop();if(n===from)return true;if(seen.has(n))continue;seen.add(n);P.wires.filter(w=>w.f===n).forEach(w=>st.push(w.t))}
+  return false;
+}
+
+/* ================= Simulation ================= */
+let simOn=false,simTimer=null,simT0=0,VALS={},STATE={},WS={},liveOn=false,LIVE={};
+function wsOf(id){if(!WS[id]){const W=P.widgets.find(w=>w.id===id)||{};WS[id]={pressed:false,value:+W.value||0,checked:!!W.checked,text:W.text||'',on:false};if(W.type==='chart'){WS[id].pts=null}}return WS[id]}
+function simReset(){VALS={};STATE={};WS={};P.widgets.forEach(w=>wsOf(w.id))}
+function simStep(){
+  const{order,cycle}=topo();if(cycle)return;
+  const now=performance.now()-simT0;
+  const ctx={now,ws:wsOf,log:s=>clog(s,'#9ccc65')};
+  for(const b of order){
+    const d=DEFS[b.type];const ins=d.ins.map((_,k)=>{const w=P.wires.find(w=>w.t===b.id&&w.i===k);if(!w)return d.dflt[k]??0;const v=VALS[w.f];return v&&v[w.o]!==undefined?+v[w.o]:0});   /* NaN (Erreur) se propage */
+    const s=STATE[b.id]||(STATE[b.id]={});
+    VALS[b.id]=d.sim(ins,s,b.p,ctx,b)||[];
+  }
+}
+function toggleSim(){
+  simOn=!simOn;$('bSim').classList.toggle('on',simOn);$('bSim').textContent=simOn?'■ Arrêter':'▶ Simuler';
+  if(simOn){if(topo().cycle){toast('Boucle détectée : impossible de simuler');simOn=false;$('bSim').classList.remove('on');$('bSim').textContent='▶ Simuler';return}
+    simReset();simT0=performance.now();simTimer=setInterval(()=>{simStep();refreshVals();renderScreenState()},Math.max(5,P.cycle|0));}
+  else{clearInterval(simTimer);simAudioStop();simReset();refreshVals();}
+  renderScreen();renderBlocks();stat();
+}
+
+/* ================= Rendu SVG des blocs ================= */
+const $=id=>document.getElementById(id);
+const NS='http://www.w3.org/2000/svg';
+const BW=150;
+const bh=d=>52+Math.max(d.ins.length,d.outs.length,1)*20;
+const pIn=(b,k)=>({x:b.x,y:b.y+44+k*20});
+const pOut=(b,k)=>({x:b.x+BW,y:b.y+44+k*20});
+let view={x:20,y:20,s:1},sel=null,valEls={},stEls={};
+function el(t,a,par){const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);if(par)par.appendChild(e);return e}
+function applyView(){$('world').setAttribute('transform',`translate(${view.x},${view.y}) scale(${view.s})`)}
+function wpath(a,b){const mx=Math.max(a.x+20,(a.x+b.x)/2);if(b.x>a.x+30)return`M${a.x},${a.y}H${mx}V${b.y}H${b.x}`;
+  const my=(a.y+b.y)/2;return`M${a.x},${a.y}H${a.x+15}V${my}H${b.x-15}V${b.y}H${b.x}`}
+function renderBlocks(){
+  const gb=$('gb'),gw=$('gw');gb.innerHTML='';gw.innerHTML='';valEls={};stEls={};
+  P.wires.forEach((w,idx)=>{const A=blk(w.f),B=blk(w.t);if(!A||!B)return;const d=wpath(pOut(A,w.o),pIn(B,w.i));
+    const p=el('path',{d,class:'wire'+(sel&&sel.wire===idx?' sel':''),'data-w':idx},gw);
+    const h=el('path',{d,class:'whit'},gw);h.addEventListener('mousedown',e=>{e.stopPropagation();sel={wire:idx};renderBlocks();renderProps()});
+    valEls['w'+idx]=p;});
+  P.blocks.forEach(b=>{
+    const d=DEFS[b.type],h=bh(d),col=CATS[d.cat];
+    const g=el('g',{class:'blk'+(sel&&sel.block===b.id?' sel':''),transform:`translate(${b.x},${b.y})`},gb);
+    el('rect',{class:'body',width:BW,height:h,rx:6},g);
+    el('path',{d:`M0,6a6,6 0 0 1 6,-6H${BW-6}a6,6 0 0 1 6,6V22H0Z`,fill:col},g);
+    el('text',{x:8,y:15,class:'hd'},g).textContent=d.label;
+    el('text',{x:BW-6,y:15,class:'sub','text-anchor':'end',style:'fill:#fff9'},g).textContent='#'+b.id;
+    const sub=d.sub?d.sub(b.p):'';el('text',{x:8,y:34,class:'sub'},g).textContent=sub.length>26?sub.slice(0,25)+'…':sub;
+    const st=el('text',{x:8,y:h-6,class:'st'},g);stEls[b.id]=st;
+    d.ins.forEach((n,k)=>{const y=44+k*20;el('text',{x:10,y:y+4},g).textContent=n;
+      const c=el('circle',{class:'port',cx:0,cy:y,r:6},g);c.dataset.b=b.id;c.dataset.i=k;});
+    d.outs.forEach((n,k)=>{const y=44+k*20;el('text',{x:BW-10,y:y+4,'text-anchor':'end'},g).textContent=n;
+      const c=el('circle',{class:'port',cx:BW,cy:y,r:6},g);c.addEventListener('mousedown',e=>{e.stopPropagation();startWire(b,k,e)});
+      const v=el('text',{x:BW+9,y:y-6,class:'val'},g);valEls[b.id+'_'+k]=v;});
+    g.addEventListener('mousedown',e=>{if(e.target.classList.contains('port'))return;e.stopPropagation();sel={block:b.id};startMove(b,e);renderProps();
+      gb.querySelectorAll('.blk').forEach(x=>x.classList.remove('sel'));g.classList.add('sel')});
+    g.addEventListener('dblclick',()=>{if(simOn&&d.simIn==='bool'){b.simv=b.simv?0:1;renderProps()}});
+  });
+  const t=topo();$('errs').textContent=t.cycle?'⚠ Boucle détectée dans le schéma (le code ne peut pas être généré)':'';
+  refreshVals();
+}
+function curVal(id,k){if(liveOn){const v=LIVE[id+'.'+k];return v===undefined?undefined:v}if(!simOn)return undefined;const v=VALS[id];return v?v[k]:undefined}
+function refreshVals(){
+  P.blocks.forEach(b=>{DEFS[b.type].outs.forEach((_,k)=>{const e=valEls[b.id+'_'+k];if(!e)return;const v=curVal(b.id,k);e.textContent=v===undefined?'':(Number.isInteger(v)?v:(+v).toFixed(2))});
+    const st=stEls[b.id];if(st){const s=STATE[b.id];st.textContent=simOn&&!liveOn&&s&&s.st?s.st:(simOn&&DEFS[b.type].simIn?(DEFS[b.type].simIn==='bool'?(b.simv?'sim: 1':'sim: 0'):'sim: '+b.simv):'')}});
+  P.wires.forEach((w,i)=>{const e=valEls['w'+i];if(e){const v=curVal(w.f,w.o);e.classList.toggle('hi',v!==undefined&&v!==0)}});
+}
+function svgPt(e){const r=$('svg').getBoundingClientRect();return{x:(e.clientX-r.left-view.x)/view.s,y:(e.clientY-r.top-view.y)/view.s}}
+function startMove(b,e){const s=svgPt(e),ox=b.x,oy=b.y;
+  const mv=ev=>{const p=svgPt(ev);b.x=Math.round((ox+p.x-s.x)/10)*10;b.y=Math.round((oy+p.y-s.y)/10)*10;renderBlocks()};
+  const up=()=>{removeEventListener('mousemove',mv);removeEventListener('mouseup',up)};addEventListener('mousemove',mv);addEventListener('mouseup',up)}
+function startWire(b,k,e){const a=pOut(b,k),dp=$('drag');dp.style.display='';
+  const mv=ev=>{const p=svgPt(ev);dp.setAttribute('d',wpath(a,p))};mv(e);
+  const up=ev=>{removeEventListener('mousemove',mv);removeEventListener('mouseup',up);dp.style.display='none';
+    const t=ev.target;if(t&&t.dataset&&t.dataset.i!==undefined){const to=+t.dataset.b,i=+t.dataset.i;
+      if(wouldCycle(b.id,to)){toast('Ce fil créerait une boucle');return}
+      P.wires=P.wires.filter(w=>!(w.t===to&&w.i===i));P.wires.push({f:b.id,o:k,t:to,i});renderBlocks();}};
+  addEventListener('mousemove',mv);addEventListener('mouseup',up)}
+$('svg').addEventListener('mousedown',e=>{sel=null;renderBlocks();renderProps();const sx=e.clientX,sy=e.clientY,ox=view.x,oy=view.y;
+  const mv=ev=>{view.x=ox+ev.clientX-sx;view.y=oy+ev.clientY-sy;applyView()};
+  const up=()=>{removeEventListener('mousemove',mv);removeEventListener('mouseup',up)};addEventListener('mousemove',mv);addEventListener('mouseup',up)});
+$('svg').addEventListener('wheel',e=>{e.preventDefault();const r=$('svg').getBoundingClientRect(),mx=e.clientX-r.left,my=e.clientY-r.top;
+  const ns=Math.min(2.5,Math.max(.3,view.s*(e.deltaY<0?1.1:1/1.1)));view.x=mx-(mx-view.x)*ns/view.s;view.y=my-(my-view.y)*ns/view.s;view.s=ns;applyView()},{passive:false});
+addEventListener('keydown',e=>{if(e.key!=='Delete'||/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)||!($('vLogic').classList.contains('act')||$('vScreen').classList.contains('act')))return;
+  if(sel&&sel.block){P.wires=P.wires.filter(w=>w.f!==sel.block&&w.t!==sel.block);P.blocks=P.blocks.filter(b=>b.id!==sel.block)}
+  else if(sel&&sel.wire!==undefined)P.wires.splice(sel.wire,1);
+  else if(sel&&sel.widget){P.widgets=P.widgets.filter(w=>w.id!==sel.widget);renderScreen()}
+  sel=null;renderBlocks();renderProps();});
+
+/* ================= Palette ================= */
+function renderPalette(){
+  const pal=$('pal');pal.innerHTML='';
+  Object.keys(CATS).forEach(c=>{const h=document.createElement('h4');h.textContent=c;pal.appendChild(h);
+    Object.values(DEFS).filter(d=>d.cat===c).forEach(d=>{const it=document.createElement('div');it.className='pi';it.style.setProperty('--c',CATS[c]);it.textContent=d.label;
+      it.onclick=()=>{showTab('vLogic');const r=$('svg').getBoundingClientRect();const n=P.blocks.length%6;
+        const b=addBlock(d.type,(r.width/2-view.x)/view.s-75+n*20,(r.height/2-view.y)/view.s-40+n*20);sel={block:b.id};renderBlocks();renderProps()};
+      pal.appendChild(it)})});
+  const wp=$('wpal');wp.innerHTML='';
+  Object.entries(WTYPES).forEach(([t,l])=>{const bt=document.createElement('button');bt.textContent='+ '+l;bt.onclick=()=>addWidget(t);wp.appendChild(bt)});
+  const bg=document.createElement('label');bg.style.color='var(--mut)';bg.innerHTML='Fond <input type="color" id="scrBg">';wp.appendChild(bg);
+  $('scrBg').value=P.screen.bg;$('scrBg').oninput=e=>{P.screen.bg=e.target.value;renderScreen()};
+}
+
+/* ================= Éditeur d'écran ================= */
+function addWidget(t){
+  let n=1;while(P.widgets.some(w=>w.id===t+n))n++;
+  const base={label:{w:160,h:28,text:'Texte',color:'#ffffff',font:20},button:{w:120,h:46,text:'Bouton',color:'#1565c0',font:20},
+    slider:{w:220,h:22,color:'#03a9f4',min:0,max:100,value:50},switch:{w:64,h:32,color:'#4caf50',checked:false},
+    bar:{w:200,h:22,color:'#4caf50',min:0,max:100,value:30},led:{w:32,h:32,color:'#ff1744'},
+    rect:{w:120,h:70,color:'#37474f',radius:10,border:2,bcolor:'#90a4ae'},circle:{w:60,h:60,color:'#e91e63',border:0,bcolor:'#ffffff'},line:{w:160,h:0,color:'#ffffff',thick:3},
+    chart:{w:300,h:150,color:'#00e676',min:0,max:100,value:100},input:{w:240,h:40,text:'sin(x)',color:'#03a9f4',font:20}}[t];
+  const w=Object.assign({id:t+n,type:t,x:20+(P.widgets.length*12)%200,y:20+(P.widgets.length*12)%150},base);
+  P.widgets.push(w);sel={widget:w.id};renderScreen();renderProps();
+}
+function scale(){const v=$('vScreen');if(!v.clientWidth)return 1;return Math.min(1.9,Math.max(.8,Math.min((v.clientWidth-80)/516,(v.clientHeight-130)/308)))}
+function renderScreen(){
+  const scr=$('scr'),k=scale()||1;scr.style.background=P.screen.bg;scr.style.transform=`scale(${k})`;
+  $('scrbox').style.width=480*k+'px';$('scrbox').style.height=272*k+'px';scr.innerHTML='';
+  P.widgets.forEach(w=>{const d=document.createElement('div');d.className='wd '+w.type+(sel&&sel.widget===w.id&&!simOn?' sel':'');d.id='W_'+w.id;
+    Object.assign(d.style,{left:w.x+'px',top:w.y+'px',width:w.w+'px',height:w.h+'px'});
+    scr.appendChild(d);
+    if(!simOn){d.onmousedown=e=>{e.preventDefault();sel={widget:w.id};renderScreen();renderProps();dragW(w,e,e.target.classList.contains('rs'))};const r=document.createElement('div');r.className='rs';d.appendChild(r)}
+    else bindSim(w,d);
+  });
+  renderScreenState();
+}
+function renderScreenState(){
+  P.widgets.forEach(w=>{const d=$('W_'+w.id);if(!d)return;const s=simOn?wsOf(w.id):{pressed:false,value:+w.value||0,checked:!!w.checked,text:w.text,on:true};
+    const rs=d.querySelector('.rs');
+    if(w.type==='label'){d.style.color=w.color;d.style.fontSize=(w.font||14)+'px';d.textContent=s.text}
+    else if(w.type==='button'){d.style.background=w.color;d.style.fontSize=(w.font||14)+'px';d.textContent=w.text;d.classList.toggle('prs',!!s.pressed)}
+    else if(w.type==='slider'||w.type==='bar'){const pc=Math.max(0,Math.min(1,(s.value-w.min)/((w.max-w.min)||1)))*100;
+      d.innerHTML=`<div class="trk" style="height:${w.type==='bar'?100:40}%"><div class="fill" style="width:${pc}%;background:${w.color}"></div></div>`+(w.type==='slider'?`<div class="knob" style="left:${pc}%;--k:${w.h}px"></div>`:'')}
+    else if(w.type==='switch'){d.innerHTML=`<div class="sw" style="background:${s.checked?w.color:'#555'}"><i style="left:${s.checked?'calc(100% - '+(w.h-3)+'px)':'3px'}"></i></div>`}
+    else if(w.type==='rect'||w.type==='circle'){const c=(simOn&&s.color)||w.color;Object.assign(d.style,{background:c,borderRadius:w.type==='circle'?'50%':(w.radius|0)+'px',border:(w.border|0)+'px solid '+(w.bcolor||'#fff'),boxSizing:'border-box'});d.innerHTML=''}
+    else if(w.type==='line'){const c=(simOn&&s.color)||w.color,t=Math.max(1,w.thick|0);Object.assign(d.style,{width:Math.max(w.w,1)+'px',height:Math.max(w.h,1)+'px',overflow:'visible'});
+      d.innerHTML=`<svg width="${Math.max(w.w,1)}" height="${Math.max(w.h,1)}" style="overflow:visible;position:absolute;left:0;top:0"><line x1="0" y1="0" x2="${w.w}" y2="${w.h}" stroke="${c}" stroke-width="${t}" stroke-linecap="round"/></svg>`}
+    else if(w.type==='chart'){const st=simOn?s:{};const W=w.w,H=w.h;let path='';
+      if(st.pts&&st.pts.length>1){const n=st.roll?Math.max(10,w.value|0||100):st.pts.length,lo=st.ymin,hi=st.ymax;let pen=false;
+        st.pts.forEach((y,k)=>{if(!isFinite(y)){pen=false;return}const X=4+(W-8)*k/(n-1),Y=4+(H-8)*(1-(y-lo)/((hi-lo)||1));path+=(pen?'L':'M')+X.toFixed(1)+','+Y.toFixed(1);pen=true})}
+      let grid='';for(let k=1;k<5;k++)grid+=`<line x1="0" x2="${W}" y1="${H*k/5}" y2="${H*k/5}" stroke="#2a3140"/>`;for(let k=1;k<7;k++)grid+=`<line y1="0" y2="${H}" x1="${W*k/7}" x2="${W*k/7}" stroke="#2a3140"/>`;
+      Object.assign(d.style,{background:'#10151c',border:'1px solid #3a4254',borderRadius:'4px',overflow:'hidden'});
+      d.innerHTML=`<svg width="${W}" height="${H}" style="position:absolute;left:0;top:0">${grid}<path d="${path}" fill="none" stroke="${w.color}" stroke-width="2"/></svg>
+        <span style="position:absolute;left:3px;top:1px;font-size:11px;color:#8a91a5">${st.lt??''}</span><span style="position:absolute;left:3px;bottom:1px;font-size:11px;color:#8a91a5">${st.lb??''}</span><span style="position:absolute;right:3px;bottom:1px;font-size:11px;color:#8a91a5">${st.lx??''}</span>`}
+    else if(w.type==='input'){Object.assign(d.style,{background:'#fff',color:'#222',border:'2px solid '+w.color,borderRadius:'6px',fontSize:(w.font||14)+'px',justifyContent:'flex-start',padding:'0 8px',boxSizing:'border-box'});
+      if(simOn){if(!d.querySelector('input')){d.innerHTML='';const inp=document.createElement('input');inp.value=s.text??w.text;Object.assign(inp.style,{border:'none',outline:'none',width:'100%',font:'inherit',background:'transparent',color:'inherit',padding:0});
+          inp.oninput=()=>{s.text=inp.value};inp.onmousedown=e=>e.stopPropagation();d.appendChild(inp)}}
+      else d.textContent=w.text}
+    else if(w.type==='led'){const o=simOn?s.on:true;d.innerHTML=`<div class="ld" style="background:${o?w.color:'#333'};box-shadow:${o?'0 0 14px '+w.color:'none'};opacity:${o?1:.6}"></div>`}
+    if(rs&&!simOn)d.appendChild(rs);
+  });
+}
+function dragW(w,e,resize){const k=scale(),sx=e.clientX,sy=e.clientY,o={x:w.x,y:w.y,w:w.w,h:w.h};
+  const mv=ev=>{const dx=(ev.clientX-sx)/k,dy=(ev.clientY-sy)/k;
+    if(resize){const mn=w.type==='line'?0:10;w.w=Math.max(mn,Math.round(o.w+dx));w.h=Math.max(mn,Math.round(o.h+dy))}else{w.x=Math.max(0,Math.min(480-w.w,Math.round(o.x+dx)));w.y=Math.max(0,Math.min(272-w.h,Math.round(o.y+dy)))}
+    const d=$('W_'+w.id);Object.assign(d.style,{left:w.x+'px',top:w.y+'px',width:w.w+'px',height:w.h+'px'});renderScreenState()};
+  const up=()=>{removeEventListener('mousemove',mv);removeEventListener('mouseup',up);renderProps()};addEventListener('mousemove',mv);addEventListener('mouseup',up)}
+function bindSim(w,d){const s=wsOf(w.id);
+  if(w.type==='button'){d.onmousedown=()=>{s.pressed=true;const up=()=>{s.pressed=false;removeEventListener('mouseup',up)};addEventListener('mouseup',up)}}
+  if(w.type==='switch')d.onclick=()=>{s.checked=!s.checked};
+  if(w.type==='slider'){const set=ev=>{const r=d.getBoundingClientRect();s.value=Math.round(w.min+Math.max(0,Math.min(1,(ev.clientX-r.left)/r.width))*(w.max-w.min))};
+    d.onmousedown=e=>{set(e);const mv=ev=>set(ev),up=()=>{removeEventListener('mousemove',mv);removeEventListener('mouseup',up)};addEventListener('mousemove',mv);addEventListener('mouseup',up)}}
+}
+
+/* ================= Panneau propriétés ================= */
+function field(par,lab,inp){const l=document.createElement('label');l.textContent=lab;par.appendChild(l);par.appendChild(inp);return inp}
+function mkInput(type,val,cb){const i=document.createElement('input');i.type=type;i.value=val;i.oninput=()=>cb(type==='number'?+i.value:i.value);return i}
+function mkSel(opts,val,cb){const s=document.createElement('select');opts.forEach(o=>{const op=document.createElement('option');if(Array.isArray(o)){op.value=o[0];op.textContent=o[1]}else op.value=op.textContent=o;s.appendChild(op)});s.value=val;s.onchange=()=>cb(s.value);return s}
+function renderProps(){
+  const pp=$('props');pp.innerHTML='';
+  if(sel&&sel.block){const b=blk(sel.block);if(!b)return;const d=DEFS[b.type];
+    pp.innerHTML=`<h3>${d.label} <small style="color:var(--mut)">#${b.id}</small></h3><div style="color:${CATS[d.cat]}">${d.cat}</div>`;
+    d.props.forEach(q=>{let inp;
+      if(q.t==='num')inp=mkInput('number',b.p[q.k],v=>{b.p[q.k]=v;renderBlocks()});
+      else if(q.t==='text')inp=mkInput('text',b.p[q.k],v=>{b.p[q.k]=v;renderBlocks()});
+      else if(q.t==='sel')inp=mkSel(q.o,b.p[q.k],v=>{b.p[q.k]=v;renderBlocks()});
+      else if(q.t==='color')inp=mkInput('color',b.p[q.k],v=>{b.p[q.k]=v;renderBlocks()});
+      else if(q.t==='widget'){const ws=P.widgets.filter(w=>[].concat(q.wt).includes(w.type)).map(w=>w.id);inp=mkSel(['',...ws],b.p[q.k]||'',v=>{b.p[q.k]=v;renderBlocks()});
+        if(!ws.length){const h=document.createElement('div');h.className='hint';h.textContent='Aucun widget de ce type : ajoute-le dans l\'onglet Écran.';pp.appendChild(h)}}
+      field(pp,q.l,inp)});
+    if(d.simIn){const inp=d.simIn==='bool'?mkSel([['0','0 (repos)'],['1','1 (actif)']],String(b.simv?1:0),v=>{b.simv=+v}):mkInput('number',b.simv,v=>{b.simv=v});field(pp,'Valeur en simulation',inp)}
+    if(d.live){const bt=document.createElement('button');bt.textContent='Envoyer la valeur à la carte';bt.style.marginTop='10px';bt.style.width='100%';
+      bt.onclick=()=>serialSend(`@S ${b.id} ${b.p.v}\n`);pp.appendChild(bt)}
+    if(b.type==='MIC'){const bt=document.createElement('button');bt.textContent='🎤 Simuler avec le micro du PC';bt.style.marginTop='10px';bt.style.width='100%';bt.onclick=usePcMic;pp.appendChild(bt)}
+    if(d.audio){const h=document.createElement('div');h.className='hint';h.textContent='Audio : 2 micros MEMS de la carte et prise casque CN10 (codec WM8994). 4 voix sonores maximum (blocs Son + Bip).';pp.appendChild(h)}
+    if(d.needs){const h=document.createElement('div');h.className='hint';h.textContent=(d.needs==='FATFS'?'Export C : nécessite FATFS + SDMMC1 dans CubeMX et #define STUDIO_USE_FATFS.':'Export C : nécessite LwIP + ETH dans CubeMX et #define STUDIO_USE_LWIP.')+(d.needs==='FATFS'?' Firmware 1.3 : écrit directement sur la microSD de la carte ("temps_ms;valeur").':' Pas encore géré par le firmware (ignoré au téléversement).');pp.appendChild(h)}
+    const h=document.createElement('div');h.className='hint';h.textContent='Suppr pour effacer le bloc.';pp.appendChild(h);
+  }else if(sel&&sel.widget){const w=P.widgets.find(x=>x.id===sel.widget);if(!w)return;
+    pp.innerHTML=`<h3>${WTYPES[w.type]}</h3>`;
+    const id=mkInput('text',w.id,()=>{});id.onchange=()=>{const v=id.value.replace(/[^A-Za-z0-9_]/g,'');if(!v||/^\d/.test(v)||P.widgets.some(x=>x!==w&&x.id===v)){toast('Nom invalide ou déjà utilisé');id.value=w.id;return}
+      P.blocks.forEach(b=>{if(b.p.w===w.id)b.p.w=v});w.id=v;sel.widget=v;renderScreen();renderBlocks()};
+    field(pp,'Nom (variable C)',id);
+    const num=(k,l)=>field(pp,l,mkInput('number',w[k],v=>{w[k]=v;renderScreen()}));
+    num('x','X');num('y','Y');num('w','Largeur');num('h','Hauteur');
+    if('text' in w)field(pp,'Texte',mkInput('text',w.text,v=>{w.text=v;renderScreen()}));
+    field(pp,'Couleur',mkInput('color',w.color,v=>{w.color=v;renderScreen()}));
+    if('font' in w)field(pp,'Police Montserrat',mkSel(['14','20','28'],String(w.font),v=>{w.font=+v;renderScreen()}));
+    if('min' in w){num('min','Min');num('max','Max');if(w.type!=='chart')num('value','Valeur initiale')}
+    if('radius' in w)num('radius','Rayon des coins');
+    if('border' in w){num('border','Épaisseur du bord');field(pp,'Couleur du bord',mkInput('color',w.bcolor,v=>{w.bcolor=v;renderScreen()}))}
+    if(w.type==='chart'){num('value','Nombre de points (10..400)');const h=document.createElement('div');h.className='hint';h.textContent='Min / Max : plage Y de la courbe défilante. Le bloc « Tracer une courbe » ajuste l\'échelle tout seul.';pp.appendChild(h)}
+    if(w.type==='input'){const h=document.createElement('div');h.className='hint';h.textContent='Sur la carte, toucher le champ ouvre un clavier scientifique (sin, cos, sqrt, ln, ^, pi, x…).';pp.appendChild(h)}
+    if('thick' in w){num('thick','Épaisseur');const h=document.createElement('div');h.className='hint';h.textContent='La ligne va de (X,Y) à (X+Largeur, Y+Hauteur).';pp.appendChild(h)}
+    if('checked' in w)field(pp,'État initial',mkSel([['0','Off'],['1','On']],w.checked?'1':'0',v=>{w.checked=v==='1';renderScreen()}));
+    const h=document.createElement('div');h.className='hint';h.textContent='Suppr pour effacer le widget.';pp.appendChild(h);
+  }else{
+    pp.innerHTML=`<h3>Projet</h3><div class="hint" style="margin-top:0">Cible : 32F746GDISCOVERY<br>STM32F746NG · LCD 480×272 · tactile FT5336<br>Firmware STM32 Studio : téléversement sans recompiler<br>Export C : HAL + LVGL v9</div>
+    <div class="hint"><b>Broches Arduino</b><br>${pinOpts.map(k=>k+'=P'+PINS[k].join('')).join(' · ')}<br>${adcOpts.map(k=>k+'=P'+ADCS[k][0]+ADCS[k][1]).join(' · ')}</div>
+    <div class="hint">Debug live : la carte envoie <code>@D id.sortie=valeur …</code> toutes les 200 ms sur le port COM du ST-Link (USART1, 115200 bauds).</div>`;
+  }
+}
+
+/* ================= Générateur C ================= */
+function gpioList(){const m=new Map;P.blocks.forEach(b=>{const d=DEFS[b.type];if(d.gpio)d.gpio(b.p).forEach(g=>m.set(g[0]+g[1],g))});return[...m.values()]}
+function genC(){
+  const{order,cycle}=topo();if(cycle)return{err:'Boucle dans le schéma'};
+  const outs=[];order.forEach(b=>DEFS[b.type].outs.forEach((_,k)=>outs.push([b.id,k])));
+  const usesAdc=P.blocks.some(b=>DEFS[b.type].adc), usesAudio=P.blocks.some(b=>DEFS[b.type].audio);
+  const usesExpr=P.blocks.some(b=>['FORMULA','EVAL','PLOT'].includes(b.type)),charts=P.widgets.filter(w=>w.type==='chart'),inputs=P.widgets.filter(w=>w.type==='input');
+  const VOICE={};let nv=0;order.forEach(b=>{if(DEFS[b.type].voice)VOICE[b.id]=nv++});
+  const L=[];const ln=s=>L.push(s);
+  ln(`/* studio_app.c — généré par STM32 Studio le ${new Date().toLocaleString('fr-FR')}`);
+  ln(` * Cible : 32F746GDISCOVERY (STM32F746NG) — HAL + LVGL v9`);
+  ln(` * Blocs : ${P.blocks.length}  Fils : ${P.wires.length}  Widgets : ${P.widgets.length}  Cycle : ${P.cycle} ms */`);
+  ln(`#include "main.h"\n#include "lvgl.h"\n#include "studio_app.h"\n#include <string.h>\n#include <stdlib.h>\n#include <math.h>${usesExpr?'\n#include "expr.h"':''}`);
+  ln(`#ifdef STUDIO_USE_FATFS\n#include "fatfs.h"\n#endif\n${usesAudio?'#include "audio.h"\n':''}#ifdef STUDIO_USE_LWIP\n#include "lwip/udp.h"\n#include "lwip/ip_addr.h"\n#endif\n`);
+  ln(`#define STUDIO_CYCLE_MS ${Math.max(1,P.cycle|0)}u\n#define STUDIO_DEBUG_MS 200u\n`);
+  ln(`extern UART_HandleTypeDef huart1;   /* VCP du ST-Link : PA9/PB7 */\nvoid studio_port_init(void);\n`);
+  ln(`/* ---------- utilitaires ---------- */`);
+  ln(`static void s_print(const char *s) { HAL_UART_Transmit(&huart1, (uint8_t *)s, (uint16_t)strlen(s), 100); }
+static int s_fmt(char *b, float v, int dec)
+{
+  static const long p10[7] = {1, 10, 100, 1000, 10000, 100000, 1000000};
+  int n = 0, k = 0; char t[12];
+  if (dec < 0) dec = 0;
+  if (dec > 6) dec = 6;
+  if (v != v) { strcpy(b, "Erreur"); return 6; }
+  if (isinf(v)) { strcpy(b, v > 0 ? "inf" : "-inf"); return (int)strlen(b); }
+  if (v < 0) { b[n++] = '-'; v = -v; }
+  if (v >= 1e9f) {                              /* notation scientifique d.ddde+NN */
+    int ex = 0; while (v >= 10.0f) { v /= 10.0f; ex++; }
+    n += s_fmt(b + n, v, 3); b[n++] = 'e'; b[n++] = '+';
+    b[n++] = (char)('0' + ex / 10); b[n++] = (char)('0' + ex % 10); b[n] = 0; return n;
+  }
+  while (dec > 0 && v > 2000000000.0f / (float)p10[dec]) dec--;
+  long m = (long)(v * (float)p10[dec] + 0.5f), ip = m / p10[dec], fp = m % p10[dec];
+  do { t[k++] = (char)('0' + ip % 10); ip /= 10; } while (ip && k < 11);
+  while (k) b[n++] = t[--k];
+  if (dec) { b[n++] = '.'; for (int i = dec - 1; i >= 0; i--) { b[n + i] = (char)('0' + fp % 10); fp /= 10; } n += dec; }
+  b[n] = 0;
+  return n;
+}`);
+  if(usesAdc)ln(`
+static ADC_HandleTypeDef s_hadc3;
+static void s_adc_init(void)
+{
+  __HAL_RCC_ADC3_CLK_ENABLE();
+  s_hadc3.Instance = ADC3;
+  s_hadc3.Init.ClockPrescaler = ADC_CLOCK_SYNC_PCLK_DIV4;
+  s_hadc3.Init.Resolution = ADC_RESOLUTION_12B;
+  s_hadc3.Init.ScanConvMode = DISABLE;
+  s_hadc3.Init.ContinuousConvMode = DISABLE;
+  s_hadc3.Init.DiscontinuousConvMode = DISABLE;
+  s_hadc3.Init.ExternalTrigConvEdge = ADC_EXTERNALTRIGCONVEDGE_NONE;
+  s_hadc3.Init.ExternalTrigConv = ADC_SOFTWARE_START;
+  s_hadc3.Init.DataAlign = ADC_DATAALIGN_RIGHT;
+  s_hadc3.Init.NbrOfConversion = 1;
+  s_hadc3.Init.DMAContinuousRequests = DISABLE;
+  s_hadc3.Init.EOCSelection = ADC_EOC_SINGLE_CONV;
+  HAL_ADC_Init(&s_hadc3);
+}
+static float s_adc_read(uint32_t ch)
+{
+  ADC_ChannelConfTypeDef c = {0}; float v = 0;
+  c.Channel = ch; c.Rank = ADC_REGULAR_RANK_1; c.SamplingTime = ADC_SAMPLETIME_56CYCLES;
+  HAL_ADC_ConfigChannel(&s_hadc3, &c);
+  HAL_ADC_Start(&s_hadc3);
+  if (HAL_ADC_PollForConversion(&s_hadc3, 5) == HAL_OK) v = (float)HAL_ADC_GetValue(&s_hadc3);
+  HAL_ADC_Stop(&s_hadc3);
+  return v;
+}`);
+  ln(`
+#ifdef STUDIO_USE_FATFS
+static void s_sd_append(const char *fn, const char *line)
+{
+  FIL f; UINT bw;
+  if (f_open(&f, fn, FA_OPEN_APPEND | FA_WRITE) == FR_OK) { f_write(&f, line, (UINT)strlen(line), &bw); f_close(&f); }
+}
+#endif
+#ifdef STUDIO_USE_LWIP
+static void s_udp_send(const char *ip, uint16_t port, const char *msg)
+{
+  static struct udp_pcb *pcb = NULL; ip_addr_t a; u16_t len = (u16_t)strlen(msg);
+  if (!pcb) pcb = udp_new();
+  if (!pcb || !ipaddr_aton(ip, &a)) return;
+  struct pbuf *p = pbuf_alloc(PBUF_TRANSPORT, len, PBUF_RAM);
+  if (!p) return;
+  memcpy(p->payload, msg, len); udp_sendto(pcb, p, &a, port); pbuf_free(p);
+}
+#endif
+`);
+  ln(`/* ---------- écran ---------- */`);
+  if(charts.length){ln(`typedef struct { lv_obj_t *o; lv_chart_series_t *ser; lv_obj_t *lt, *lb, *lx; int np; } s_chart_t;`);charts.forEach(w=>ln(`static s_chart_t c_${w.id};`));
+    ln(`static void s_chart_make(s_chart_t *c, lv_obj_t *o, uint32_t col, int np, float ymin, float ymax)
+{
+  c->o = o; c->np = np;
+  lv_chart_set_type(o, LV_CHART_TYPE_LINE);
+  lv_chart_set_point_count(o, (uint32_t)np);
+  lv_chart_set_div_line_count(o, 5, 7);
+  lv_chart_set_range(o, LV_CHART_AXIS_PRIMARY_Y, (int32_t)(ymin * 1000), (int32_t)(ymax * 1000));
+  lv_obj_set_style_size(o, 0, 0, LV_PART_INDICATOR);
+  lv_obj_set_style_line_width(o, 2, LV_PART_ITEMS);
+  lv_obj_set_style_bg_color(o, lv_color_hex(0x10151C), 0);
+  lv_obj_set_style_border_color(o, lv_color_hex(0x3A4254), 0);
+  lv_obj_set_style_line_color(o, lv_color_hex(0x2A3140), LV_PART_MAIN);
+  lv_obj_set_style_pad_all(o, 4, 0);
+  c->ser = lv_chart_add_series(o, lv_color_hex(col), LV_CHART_AXIS_PRIMARY_Y);
+  lv_chart_set_all_value(o, c->ser, LV_CHART_POINT_NONE);
+  lv_obj_t *ls[3];
+  for (int i = 0; i < 3; i++) { ls[i] = lv_label_create(o); lv_obj_set_style_text_color(ls[i], lv_color_hex(0x8A91A5), 0); lv_label_set_text(ls[i], ""); }
+  c->lt = ls[0]; c->lb = ls[1]; c->lx = ls[2];
+  lv_obj_align(c->lt, LV_ALIGN_TOP_LEFT, 2, 0); lv_obj_align(c->lb, LV_ALIGN_BOTTOM_LEFT, 2, 0); lv_obj_align(c->lx, LV_ALIGN_BOTTOM_RIGHT, -2, 0);
+}`);
+    if(P.blocks.some(b=>b.type==='PLOT'))ln(`static int s_plot(s_chart_t *c, const expr_t *ex, float x0, float x1)
+{
+  static float ys[400]; float lo = 1e30f, hi = -1e30f; char t[48]; int n, np = c->np;
+  if (x1 == x0) x1 = x0 + 1;
+  for (int i = 0; i < np; i++) { float y = expr_eval(ex, x0 + (x1 - x0) * (float)i / (float)(np - 1), 0, 0); ys[i] = y; if (isfinite(y)) { if (y < lo) lo = y; if (y > hi) hi = y; } }
+  if (lo > hi) { lo = -1; hi = 1; }
+  if (hi - lo < 1e-6f) { hi += 0.5f; lo -= 0.5f; }
+  float m = (hi - lo) * 0.05f; lo -= m; hi += m;
+  float k = 1e6f / (fabsf(hi) > fabsf(lo) ? fabsf(hi) : fabsf(lo));
+  lv_chart_set_range(c->o, LV_CHART_AXIS_PRIMARY_Y, (int32_t)(lo * k), (int32_t)(hi * k));
+  for (int i = 0; i < np; i++) lv_chart_set_value_by_id(c->o, c->ser, (uint32_t)i, isfinite(ys[i]) ? (int32_t)(ys[i] * k) : LV_CHART_POINT_NONE);
+  lv_chart_refresh(c->o);
+  s_fmt(t, hi, 2); lv_label_set_text(c->lt, t);
+  s_fmt(t, lo, 2); lv_label_set_text(c->lb, t);
+  n = s_fmt(t, x0, 2); memcpy(t + n, " .. ", 4); s_fmt(t + n + 4, x1, 2); lv_label_set_text(c->lx, t);
+  return 1;
+}`)}
+  if(inputs.length)ln(`/* clavier scientifique partagé par les champs de saisie */
+static lv_obj_t *s_kb;
+static const char *const s_kbmap[] = {
+  "sin(", "cos(", "tan(", "sqrt(", "ln(", "log(", LV_SYMBOL_BACKSPACE, "\\n",
+  "7", "8", "9", "/", "(", ")", "pi", "\\n",
+  "4", "5", "6", "*", "x", "^", "e", "\\n",
+  "1", "2", "3", "-", "exp(", "abs(", "asin(", "\\n",
+  "0", ".", "+", LV_SYMBOL_LEFT, LV_SYMBOL_RIGHT, "acos(", LV_SYMBOL_OK, ""
+};
+static const lv_buttonmatrix_ctrl_t s_kbctrl[35] = {1,1,1,1,1,1,1, 1,1,1,1,1,1,1, 1,1,1,1,1,1,1, 1,1,1,1,1,1,1, 1,1,1,1,1,1,1};
+static void s_kb_hide(void)
+{
+  lv_obj_t *ta = s_kb ? lv_keyboard_get_textarea(s_kb) : NULL;
+  if (ta) lv_obj_remove_state(ta, LV_STATE_FOCUSED);
+  if (s_kb) { lv_keyboard_set_textarea(s_kb, NULL); lv_obj_add_flag(s_kb, LV_OBJ_FLAG_HIDDEN); }
+}
+static void s_ev_kb(lv_event_t *e)
+{
+  lv_event_code_t c = lv_event_get_code(e);
+  if (c == LV_EVENT_READY || c == LV_EVENT_CANCEL) s_kb_hide();
+}
+static void s_ev_input(lv_event_t *e)
+{
+  lv_event_code_t c = lv_event_get_code(e);
+  if (c != LV_EVENT_FOCUSED && c != LV_EVENT_CLICKED) return;
+  if (!s_kb) {
+    s_kb = lv_keyboard_create(lv_layer_top());
+    lv_keyboard_set_map(s_kb, LV_KEYBOARD_MODE_USER_1, s_kbmap, s_kbctrl);
+    lv_keyboard_set_mode(s_kb, LV_KEYBOARD_MODE_USER_1);
+    lv_obj_set_size(s_kb, LV_PCT(100), 150);
+    lv_obj_align(s_kb, LV_ALIGN_BOTTOM_MID, 0, 0);
+    lv_obj_add_event_cb(s_kb, s_ev_kb, LV_EVENT_ALL, NULL);
+  }
+  lv_keyboard_set_textarea(s_kb, (lv_obj_t *)lv_event_get_target(e));
+  lv_obj_remove_flag(s_kb, LV_OBJ_FLAG_HIDDEN);
+}`);
+  P.widgets.forEach(w=>{ln(`static lv_obj_t *w_${w.id};`);if(['button','slider','switch'].includes(w.type))ln(`static float s_${w.id} = ${f(w.type==='slider'?w.value:w.type==='switch'?(w.checked?1:0):0)};`)});
+  ln(`
+static void s_ev_button(lv_event_t *e)
+{
+  lv_event_code_t c = lv_event_get_code(e); float *d = (float *)lv_event_get_user_data(e);
+  if (c == LV_EVENT_PRESSED) *d = 1; else if (c == LV_EVENT_RELEASED || c == LV_EVENT_PRESS_LOST) *d = 0;
+}
+static void s_ev_slider(lv_event_t *e)
+{
+  if (lv_event_get_code(e) == LV_EVENT_VALUE_CHANGED) *(float *)lv_event_get_user_data(e) = (float)lv_slider_get_value((lv_obj_t *)lv_event_get_target(e));
+}
+static void s_ev_switch(lv_event_t *e)
+{
+  if (lv_event_get_code(e) == LV_EVENT_VALUE_CHANGED) *(float *)lv_event_get_user_data(e) = lv_obj_has_state((lv_obj_t *)lv_event_get_target(e), LV_STATE_CHECKED) ? 1.0f : 0.0f;
+}
+`);
+  const hx=c=>'0x'+c.replace('#','').toUpperCase();
+  const font=(o,w)=>w.font&&w.font!==14?`  lv_obj_set_style_text_font(${o}, &lv_font_montserrat_${w.font}, 0);\n`:'';
+  ln(`static void studio_ui_create(void)\n{\n  lv_obj_t *scr = lv_screen_active();\n  lv_obj_set_style_bg_color(scr, lv_color_hex(${hx(P.screen.bg)}), 0);\n  lv_obj_remove_flag(scr, LV_OBJ_FLAG_SCROLLABLE);`);
+  P.widgets.filter(w=>w.type==='line').forEach(w=>ln(`static lv_point_precise_t p_${w.id}[2] = {{0, 0}, {${w.w|0}, ${w.h|0}}};`));
+  P.widgets.forEach(w=>{const o='w_'+w.id;let s=`\n  /* ${w.id} (${WTYPES[w.type]}) */\n`;
+    if(w.type==='chart'){L.push(s+`  ${o} = lv_chart_create(scr);\n  lv_obj_set_pos(${o}, ${w.x|0}, ${w.y|0});\n  lv_obj_set_size(${o}, ${w.w|0}, ${w.h|0});\n  s_chart_make(&c_${w.id}, ${o}, ${hx(w.color)}, ${Math.max(10,Math.min(400,w.value|0||100))}, ${f(w.min)}, ${f(+w.max>+w.min?w.max:+w.min+1)});`);return}
+    if(w.type==='input'){L.push(s+`  ${o} = lv_textarea_create(scr);\n  lv_obj_set_pos(${o}, ${w.x|0}, ${w.y|0});\n  lv_obj_set_size(${o}, ${w.w|0}, ${w.h|0});\n  lv_textarea_set_one_line(${o}, true);\n  lv_textarea_set_text(${o}, ${cs(w.text)});\n  lv_obj_set_style_border_color(${o}, lv_color_hex(${hx(w.color)}), LV_STATE_FOCUSED);${w.font&&w.font!==14?`\n  lv_obj_set_style_text_font(${o}, &lv_font_montserrat_${w.font}, 0);`:''}\n  lv_obj_add_event_cb(${o}, s_ev_input, LV_EVENT_ALL, NULL);`);return}
+    if(w.type==='line'){L.push(s+`  ${o} = lv_line_create(scr);\n  lv_line_set_points(${o}, p_${w.id}, 2);\n  lv_obj_set_style_line_width(${o}, ${Math.max(1,w.thick|0)}, 0);\n  lv_obj_set_style_line_color(${o}, lv_color_hex(${hx(w.color)}), 0);\n  lv_obj_set_style_line_rounded(${o}, true, 0);\n  lv_obj_set_pos(${o}, ${w.x|0}, ${w.y|0});`);return}
+    if(w.type==='rect'||w.type==='circle'){L.push(s+`  ${o} = lv_obj_create(scr);\n  lv_obj_remove_flag(${o}, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE);\n  lv_obj_set_pos(${o}, ${w.x|0}, ${w.y|0});\n  lv_obj_set_size(${o}, ${w.w|0}, ${w.h|0});\n  lv_obj_set_style_pad_all(${o}, 0, 0);\n  lv_obj_set_style_bg_color(${o}, lv_color_hex(${hx(w.color)}), 0);\n  lv_obj_set_style_bg_opa(${o}, LV_OPA_COVER, 0);\n  lv_obj_set_style_radius(${o}, ${w.type==='circle'?'LV_RADIUS_CIRCLE':(w.radius|0)}, 0);\n  lv_obj_set_style_border_width(${o}, ${w.border|0}, 0);\n  lv_obj_set_style_border_color(${o}, lv_color_hex(${hx(w.bcolor||'#ffffff')}), 0);\n  lv_obj_set_style_shadow_width(${o}, 0, 0);`);return}
+    const cr={label:'lv_label_create',button:'lv_button_create',slider:'lv_slider_create',switch:'lv_switch_create',bar:'lv_bar_create',led:'lv_led_create'}[w.type];
+    s+=`  ${o} = ${cr}(scr);\n  lv_obj_set_pos(${o}, ${w.x|0}, ${w.y|0});\n  lv_obj_set_size(${o}, ${w.w|0}, ${w.h|0});\n`;
+    if(w.type==='label')s+=`  lv_label_set_text(${o}, ${cs(w.text)});\n  lv_obj_set_style_text_color(${o}, lv_color_hex(${hx(w.color)}), 0);\n`+font(o,w);
+    if(w.type==='button')s+=`  lv_obj_set_style_bg_color(${o}, lv_color_hex(${hx(w.color)}), 0);\n  { lv_obj_t *l = lv_label_create(${o}); lv_label_set_text(l, ${cs(w.text)}); lv_obj_set_style_text_color(l, lv_color_hex(0xFFFFFF), 0);${w.font&&w.font!==14?` lv_obj_set_style_text_font(l, &lv_font_montserrat_${w.font}, 0);`:''} lv_obj_center(l); }\n  lv_obj_add_event_cb(${o}, s_ev_button, LV_EVENT_ALL, &s_${w.id});\n`;
+    if(w.type==='slider'||w.type==='bar')s+=`  lv_${w.type}_set_range(${o}, ${w.min|0}, ${w.max|0});\n  lv_${w.type}_set_value(${o}, ${w.type==='bar'?0:w.value|0}, LV_ANIM_OFF);\n  lv_obj_set_style_bg_color(${o}, lv_color_hex(${hx(w.color)}), LV_PART_INDICATOR);\n`+(w.type==='slider'?`  lv_obj_set_style_bg_color(${o}, lv_color_hex(${hx(w.color)}), LV_PART_KNOB);\n  lv_obj_add_event_cb(${o}, s_ev_slider, LV_EVENT_VALUE_CHANGED, &s_${w.id});\n`:'');
+    if(w.type==='switch')s+=`  lv_obj_set_style_bg_color(${o}, lv_color_hex(${hx(w.color)}), LV_PART_INDICATOR | LV_STATE_CHECKED);\n${w.checked?`  lv_obj_add_state(${o}, LV_STATE_CHECKED);\n`:''}  lv_obj_add_event_cb(${o}, s_ev_switch, LV_EVENT_VALUE_CHANGED, &s_${w.id});\n`;
+    if(w.type==='led')s+=`  lv_led_set_color(${o}, lv_color_hex(${hx(w.color)}));\n  lv_led_off(${o});\n`;
+    L.push(s.replace(/\n$/,''))});
+  ln(`}\n`);
+  ln(`/* ---------- logique ---------- */`);
+  order.forEach(b=>{const d=DEFS[b.type];if(d.outs.length)ln(`static float ${d.outs.map((_,k)=>`v${b.id}_${k} = 0`).join(', ')};`);if(d.decl)ln(d.decl(b.p,b.id))});
+  ln(`\nstatic void studio_gpio_init(void)\n{\n  GPIO_InitTypeDef g = {0};`);
+  const ports=[...new Set(gpioList().map(g=>g[0]))];ports.forEach(p=>ln(`  __HAL_RCC_GPIO${p}_CLK_ENABLE();`));
+  gpioList().forEach(([pt,n,m,pull])=>{ln(`  g.Pin = GPIO_PIN_${n}; g.Mode = ${m==='in'?'GPIO_MODE_INPUT':m==='out'?'GPIO_MODE_OUTPUT_PP':'GPIO_MODE_ANALOG'}; g.Pull = ${pull==='up'?'GPIO_PULLUP':pull==='down'?'GPIO_PULLDOWN':'GPIO_NOPULL'}; g.Speed = GPIO_SPEED_FREQ_LOW;\n  HAL_GPIO_Init(GPIO${pt}, &g);   /* P${pt}${n} */`)});
+  ln(`  (void)g;\n}\n`);
+  ln(`static void studio_logic(uint32_t now)\n{\n  (void)now;`);
+  order.forEach(b=>{const d=DEFS[b.type];
+    const I=d.ins.map((_,k)=>{const w=P.wires.find(w=>w.t===b.id&&w.i===k);return w?`v${w.f}_${w.o}`:f(d.dflt[k]??0)});
+    const O=d.outs.map((_,k)=>`v${b.id}_${k}`);
+    const vx=VOICE[b.id];const code=d.voice&&vx>3?'/* plus de 4 blocs audio : bloc muet */':d.c(I,O,b.p,b.id,vx);
+    ln(`  /* #${b.id} ${d.label}${d.sub?' — '+d.sub(b.p):''} */\n  {\n${code.split('\n').map(l=>l.startsWith('#')?l:'    '+l).join('\n')}\n  }`)});
+  ln(`}\n`);
+  ln(`/* ---------- debug live : "@D id.sortie=valeur ..." ---------- */\nstatic void studio_debug(void)\n{\n  char b[256]; int n = 3; memcpy(b, "@D ", 3);`);
+  outs.forEach(([id,k])=>ln(`  if (n > 220) { b[n++] = '\\r'; b[n++] = '\\n'; b[n] = 0; s_print(b); memcpy(b, "@D ", 3); n = 3; }\n  n += s_fmt(b + n, ${id}.0f, 0); b[n++] = '.'; b[n++] = '${k}'; b[n++] = '='; n += s_fmt(b + n, v${id}_${k}, 3); b[n++] = ' ';`));
+  ln(`  b[n++] = '\\r'; b[n++] = '\\n'; b[n] = 0; s_print(b);\n}\n`);
+  const lives=P.blocks.filter(b=>DEFS[b.type].live);
+  ln(`/* ---------- commandes reçues : "@S id valeur" ---------- */\nstatic void studio_command(char *l)\n{\n  if (l[0] != '@' || l[1] != 'S') return;\n  char *e; long id = strtol(l + 2, &e, 10); float v = strtof(e, NULL);\n  switch (id) {`);
+  lives.forEach(b=>ln(`    case ${b.id}: c${b.id} = v; break;`));
+  ln(`    default: (void)v; break;\n  }\n}\nstatic void studio_rx_poll(void)\n{\n  static char line[48]; static uint8_t n; uint8_t ch;\n  while (HAL_UART_Receive(&huart1, &ch, 1, 0) == HAL_OK) {\n    if (ch == '\\n' || ch == '\\r') { if (n) { line[n] = 0; studio_command(line); n = 0; } }\n    else if (n < sizeof(line) - 1) line[n++] = (char)ch;\n  }\n}\n`);
+  const inits=order.filter(b=>DEFS[b.type].init).map(b=>'\n  '+DEFS[b.type].init(b.p,b.id)).join('');
+  ln(`/* ---------- API ---------- */\nvoid studio_init(void)\n{\n  studio_port_init();\n  studio_gpio_init();${usesAdc?'\n  s_adc_init();':''}${usesAudio?'\n  if (audio_init() != 0) s_print("@W audio: WM8994 non detecte\\r\\n");':''}\n#ifdef STUDIO_USE_FATFS\n  f_mount(&SDFatFS, (TCHAR const *)SDPath, 0);\n#endif\n  studio_ui_create();${inits}\n  s_print("@I STM32 Studio pret\\r\\n");\n}\n`);
+  ln(`void studio_loop(void)\n{\n  static uint32_t t_cyc, t_dbg;\n  uint32_t now = HAL_GetTick();\n  if (now - t_cyc >= STUDIO_CYCLE_MS) { t_cyc = now; studio_logic(now); }\n  if (now - t_dbg >= STUDIO_DEBUG_MS) { t_dbg = now; studio_debug(); }\n  studio_rx_poll();\n  lv_timer_handler();\n}`);
+  const app=L.join('\n')+'\n';
+  const hdr=`/* studio_app.h — STM32 Studio */\n#ifndef STUDIO_APP_H\n#define STUDIO_APP_H\n\n/* Décommente si FATFS (SDMMC1) / LwIP (ETH) sont activés dans CubeMX */\n/* #define STUDIO_USE_FATFS */\n/* #define STUDIO_USE_LWIP */\n\nvoid studio_init(void);\nvoid studio_loop(void);\n\n#endif\n`;
+  const port=`/* studio_port.c — LVGL v9 sur 32F746GDISCOVERY : LTDC RGB565 + tactile FT5336
+ * Double tampon en SDRAM : LVGL dessine dans le tampon caché, puis le LTDC bascule
+ * dessus pendant le retour vertical (pas de parasites, pas de déchirure).
+ * La SDRAM est déclarée en mémoire « Normal » par le MPU : sans cela, le Cortex-M7 la traite
+ * en « Device » et les accès non alignés de LVGL (RGB565) provoquent un HardFault.
+ * lv_conf.h : LV_COLOR_DEPTH 16 */
+#include "main.h"
+#include "lvgl.h"
+#include "stm32746g_discovery_lcd.h"
+#include "stm32746g_discovery_ts.h"
+
+#define W 480
+#define H 272
+#define FB_SIZE (W * H * 2u)
+#define FB0 (LCD_FB_START_ADDRESS)
+#define FB1 (LCD_FB_START_ADDRESS + FB_SIZE)
+
+extern LTDC_HandleTypeDef hLtdcHandler;
+static lv_display_t *disp;
+static volatile uint8_t swap_pending;
+static volatile uint32_t swap_t0;
+static uint8_t swap_timeouts;
+
+/* SDRAM 0xC0000000 (8 Mo) : mémoire normale, non cachée, non exécutable */
+static void s_mpu_sdram(void)
+{
+  MPU_Region_InitTypeDef r = {0};
+  HAL_MPU_Disable();
+  r.Enable = MPU_REGION_ENABLE;
+  r.Number = MPU_REGION_NUMBER0;
+  r.BaseAddress = 0xC0000000;
+  r.Size = MPU_REGION_SIZE_8MB;
+  r.SubRegionDisable = 0x00;
+  r.TypeExtField = MPU_TEX_LEVEL1;               /* TEX=1, C=0, B=0 : Normal non cachée */
+  r.AccessPermission = MPU_REGION_FULL_ACCESS;
+  r.DisableExec = MPU_INSTRUCTION_ACCESS_DISABLE;
+  r.IsShareable = MPU_ACCESS_NOT_SHAREABLE;
+  r.IsCacheable = MPU_ACCESS_NOT_CACHEABLE;
+  r.IsBufferable = MPU_ACCESS_NOT_BUFFERABLE;
+  HAL_MPU_ConfigRegion(&r);
+  HAL_MPU_Enable(MPU_PRIVILEGED_DEFAULT);
+}
+
+static void s_flush(lv_display_t *d, const lv_area_t *a, uint8_t *px)
+{
+  (void)a;
+  if (!lv_display_flush_is_last(d)) { lv_display_flush_ready(d); return; }
+  /* nouvelle image complète : bascule au prochain retour vertical */
+  swap_t0 = HAL_GetTick();
+  swap_pending = 1;
+  HAL_LTDC_SetAddress_NoReload(&hLtdcHandler, (uint32_t)px, 0);
+  HAL_LTDC_Reload(&hLtdcHandler, LTDC_RELOAD_VERTICAL_BLANKING);
+}
+
+/* Appelé par LVGL avant de réutiliser un tampon : attend la bascule, 60 ms au plus */
+static void s_flush_wait(lv_display_t *d)
+{
+  (void)d;
+  while (swap_pending) {
+    if (HAL_GetTick() - swap_t0 > 60u) {
+      swap_pending = 0;
+      hLtdcHandler.Instance->SRCR = LTDC_SRCR_IMR;   /* bascule immédiate */
+      if (swap_timeouts < 255) swap_timeouts++;
+    }
+  }
+}
+
+void HAL_LTDC_ReloadEventCallback(LTDC_HandleTypeDef *h)
+{
+  (void)h;
+  swap_pending = 0;
+  if (disp) lv_display_flush_ready(disp);
+}
+
+void LTDC_IRQHandler(void) { HAL_LTDC_IRQHandler(&hLtdcHandler); }
+
+static void s_touch(lv_indev_t *i, lv_indev_data_t *data)
+{
+  TS_StateTypeDef ts;
+  (void)i;
+  BSP_TS_GetState(&ts);
+  if (ts.touchDetected) {
+    data->point.x = ts.touchX[0];
+    data->point.y = ts.touchY[0];
+    data->state = LV_INDEV_STATE_PRESSED;
+  } else {
+    data->state = LV_INDEV_STATE_RELEASED;
+  }
+}
+
+static uint32_t s_tick(void) { return HAL_GetTick(); }
+
+void studio_port_init(void)
+{
+  s_mpu_sdram();
+  BSP_LCD_Init();                              /* initialise aussi la SDRAM */
+  for (uint32_t i = 0; i < FB_SIZE / 2u; i++) {   /* deux tampons à noir */
+    ((volatile uint32_t *)FB0)[i] = 0;
+  }
+  BSP_LCD_LayerRgb565Init(0, FB0);
+  BSP_LCD_SelectLayer(0);
+  BSP_LCD_DisplayOn();
+  HAL_NVIC_SetPriority(LTDC_IRQn, 6, 0);
+  HAL_NVIC_EnableIRQ(LTDC_IRQn);
+  BSP_TS_Init(W, H);
+
+  lv_init();
+  lv_tick_set_cb(s_tick);
+  disp = lv_display_create(W, H);
+  lv_display_set_color_format(disp, LV_COLOR_FORMAT_RGB565);
+  lv_display_set_buffers(disp, (void *)FB0, (void *)FB1, FB_SIZE, LV_DISPLAY_RENDER_MODE_DIRECT);
+  lv_display_set_flush_cb(disp, s_flush);
+  lv_display_set_flush_wait_cb(disp, s_flush_wait);
+
+  lv_indev_t *t = lv_indev_create();
+  lv_indev_set_type(t, LV_INDEV_TYPE_POINTER);
+  lv_indev_set_read_cb(t, s_touch);
+}
+`;
+  const readme=`STM32 Studio — export pour 32F746GDISCOVERY
+============================================
+
+Fichiers
+  studio_app.c / studio_app.h  logique + écran générés depuis le diagramme
+  studio_port.c                pilote LVGL v9 (écran LTDC + tactile) — à n'ajouter qu'une fois
+  projet.json                  le projet, à rouvrir dans STM32 Studio
+
+Projet STM32CubeIDE (une seule fois)
+  1. New STM32 Project > onglet Board Selector > 32F746GDISCOVERY, "Initialize all peripherals" = Oui.
+     Garder USART1 (VCP ST-Link, 115200 8N1). Pour la microSD : FATFS + SDMMC1. Pour l'Ethernet : LwIP + ETH.
+  2. Ajouter le BSP : Drivers/BSP/STM32746G-Discovery (+ Components/rk043fn48h, ft5336) depuis STM32CubeF7.
+     ATTENTION : le BSP initialise lui-même FMC/SDRAM, LTDC et I2C3 — décocher FMC, LTDC, DMA2D et I2C3 dans CubeMX
+     pour éviter une double initialisation.
+  3. Ajouter LVGL v9 (dossier lvgl/ + lv_conf.h) : LV_COLOR_DEPTH 16, LV_USE_LED 1, LV_USE_CHART 1, LV_USE_TEXTAREA 1, LV_USE_KEYBOARD 1,
+     LV_FONT_MONTSERRAT_14/20/28 1. Laisser le D-Cache désactivé (ou gérer la cohérence SDRAM/DMA).
+     studio_port.c utilise 2 framebuffers en SDRAM (0xC0000000 et 0xC003FC00) et l'interruption LTDC,
+     et configure lui-même la région MPU 0 sur la SDRAM (ne pas la redéfinir dans CubeMX).
+  4. Activer HAL_ADC_MODULE_ENABLED si tu utilises des entrées analogiques A0..A5.
+  5. Copier les 3 fichiers .c/.h dans Core/Src et Core/Inc.
+  6. Dans main.c :
+       /* USER CODE BEGIN Includes */   #include "studio_app.h"
+       /* USER CODE BEGIN 2 */          studio_init();
+       /* USER CODE BEGIN 3 */          studio_loop();
+     (avec LwIP sans RTOS, garder MX_LWIP_Process(); dans la boucle)
+  7. Compiler, puis flasher (Run) — ou glisser le .bin sur le lecteur DIS_F746NG.
+
+Ensuite, à chaque modification dans le studio : réexporter et remplacer seulement
+studio_app.c (et studio_app.h si tu changes les #define).
+
+Debug live
+  Brancher l'USB du ST-Link (CN14), cliquer "Connecter USB" dans le studio, choisir le port
+  STLink Virtual COM Port, puis "Debug live". La carte envoie "@D id.sortie=valeur" toutes les 200 ms.
+  Le studio peut modifier une Constante en direct : "@S id valeur".
+`;
+  const files={'studio_app.c':app,'studio_app.h':hdr,'studio_port.c':port};
+  if(usesAudio){files['audio.c']=AUDIO_C;files['audio.h']=AUDIO_H}
+  if(usesExpr){files['expr.c']=EXPR_C;files['expr.h']=EXPR_H}
+  files['LISEZMOI.txt']=readme+(usesAudio?AUDIO_README:'');files['projet.json']=JSON.stringify(P,null,1);
+  return{files};
+}
+
+const AUDIO_C="/* audio.c \u2014 STM32 Studio : 2 micros MEMS num\u00e9riques (U20/U21) + sortie casque CN10\n * via le codec WM8994 (BSP STM32746G-Discovery), 16 kHz st\u00e9r\u00e9o 16 bits.\n * - Entr\u00e9e : niveau sonore (dB) et cr\u00eate, calcul\u00e9s \u00e0 chaque demi-tampon (8 ms)\n * - Sortie : synth\u00e9tiseur de 4 voix sinuso\u00efdales (blocs Son / Bip) */\n#include \"main.h\"   /* stm32f7xx_hal.h */\n#include \"audio.h\"\n#include \"stm32746g_discovery_audio.h\"\n#include <math.h>\n#include <string.h>\n\n#define AUD_FS     16000.0f\n#define BLK        512u                 /* demi-mots par tampon (st\u00e9r\u00e9o) */\n\nstatic int16_t inbuf[BLK];\nstatic int16_t outbuf[BLK];\nstatic int16_t sine[256];\nstatic volatile float mic_db, mic_peak;\n\ntypedef struct { uint32_t phase, inc; float amp, target; } voice_t;\nstatic voice_t voices[AUDIO_VOICES];\n\nint audio_init(void)\n{\n  for (int i = 0; i < 256; i++) sine[i] = (int16_t)(32767.0f * sinf(6.2831853f * (float)i / 256.0f));\n  memset(inbuf, 0, sizeof inbuf);\n  memset(outbuf, 0, sizeof outbuf);\n  if (BSP_AUDIO_IN_OUT_Init(INPUT_DEVICE_DIGITAL_MICROPHONE_2, OUTPUT_DEVICE_HEADPHONE,\n                            DEFAULT_AUDIO_IN_FREQ, DEFAULT_AUDIO_IN_BIT_RESOLUTION,\n                            DEFAULT_AUDIO_IN_CHANNEL_NBR) != AUDIO_OK) return -1;\n  BSP_AUDIO_IN_Record((uint16_t *)inbuf, BLK);\n  BSP_AUDIO_OUT_SetAudioFrameSlot(CODEC_AUDIOFRAME_SLOT_02);\n  BSP_AUDIO_OUT_Play((uint16_t *)outbuf, BLK * 2u);\n  BSP_AUDIO_OUT_SetVolume(80);\n  return 0;\n}\n\nfloat audio_mic_db(void)   { return mic_db; }\nfloat audio_mic_peak(void) { return mic_peak; }\n\nvoid audio_voice(int v, float freq, float vol, int on)\n{\n  if (v < 0 || v >= AUDIO_VOICES) return;\n  if (freq < 20.0f) freq = 20.0f;\n  if (freq > 7900.0f) freq = 7900.0f;\n  if (vol < 0) vol = 0;\n  if (vol > 100) vol = 100;\n  voices[v].inc = (uint32_t)(freq / AUD_FS * 4294967296.0f);\n  voices[v].target = on ? vol * (8000.0f / 100.0f) : 0.0f;   /* 4 voix max sans saturer */\n}\n\n/* ---------- traitement par demi-tampon ---------- */\nstatic void mic_process(const int16_t *p, uint32_t n)\n{\n  float acc = 0; int32_t pk = 0;\n  for (uint32_t i = 0; i < n; i++) {\n    int32_t s = p[i];\n    acc += (float)s * (float)s;\n    if (s < 0) s = -s;\n    if (s > pk) pk = s;\n  }\n  float rms = sqrtf(acc / (float)n);\n  float db = (rms > 1.0f) ? 20.0f * log10f(rms / 32768.0f) + 90.0f : 0.0f;\n  if (db < 0) db = 0;\n  mic_db = mic_db * 0.7f + db * 0.3f;          /* lissage ~25 ms */\n  mic_peak = (float)pk;\n}\n\nstatic void synth(int16_t *p, uint32_t frames)\n{\n  for (uint32_t f = 0; f < frames; f++) {\n    float s = 0;\n    for (int v = 0; v < AUDIO_VOICES; v++) {\n      voice_t *vc = &voices[v];\n      vc->amp += (vc->target - vc->amp) * 0.01f;    /* rampe anti-clic */\n      if (vc->amp < 0.5f && vc->target == 0.0f) { vc->amp = 0; continue; }\n      vc->phase += vc->inc;\n      s += vc->amp * (float)sine[vc->phase >> 24] * (1.0f / 32767.0f);\n    }\n    if (s > 32767.0f) s = 32767.0f;\n    if (s < -32768.0f) s = -32768.0f;\n    p[2 * f] = p[2 * f + 1] = (int16_t)s;\n  }\n}\n\nvoid BSP_AUDIO_IN_HalfTransfer_CallBack(void)     { mic_process(inbuf, BLK / 2u); }\nvoid BSP_AUDIO_IN_TransferComplete_CallBack(void) { mic_process(inbuf + BLK / 2u, BLK / 2u); }\nvoid BSP_AUDIO_OUT_HalfTransfer_CallBack(void)    { synth(outbuf, BLK / 4u); }\nvoid BSP_AUDIO_OUT_TransferComplete_CallBack(void){ synth(outbuf + BLK / 2u, BLK / 4u); }\nvoid BSP_AUDIO_IN_Error_CallBack(void)  {}\nvoid BSP_AUDIO_OUT_Error_CallBack(void) {}\n\n/* ---------- interruptions DMA du SAI2 ---------- */\nextern SAI_HandleTypeDef haudio_out_sai, haudio_in_sai;\nvoid AUDIO_OUT_SAIx_DMAx_IRQHandler(void) { HAL_DMA_IRQHandler(haudio_out_sai.hdmatx); }\nvoid AUDIO_IN_SAIx_DMAx_IRQHandler(void)  { HAL_DMA_IRQHandler(haudio_in_sai.hdmarx); }\n";
+const AUDIO_H="/* audio.h \u2014 STM32 Studio : micros MEMS + sortie casque (WM8994, BSP STM32746G-Discovery) */\n#ifndef STUDIO_AUDIO_H\n#define STUDIO_AUDIO_H\n#define AUDIO_VOICES 4\nint   audio_init(void);                                    /* 0 = OK */\nfloat audio_mic_db(void);                                  /* niveau 0..90 (dBFS + 90) */\nfloat audio_mic_peak(void);                                /* cr\u00eate 0..32767 */\nvoid  audio_voice(int v, float freq, float vol, int on);   /* voix 0..3, vol 0..100 */\n#endif\n";
+const EXPR_C="/* expr.c \u2014 STM32 Studio : \u00e9valuateur de formules (algorithme de la gare de triage -> notation polonaise inverse) */\n#include \"expr.h\"\n#include <math.h>\n#include <string.h>\n#include <ctype.h>\n#include <stdlib.h>\n\nenum {\n  O_NUM, O_X, O_A, O_B,\n  O_ADD, O_SUB, O_MUL, O_DIV, O_MOD, O_POW, O_NEG,\n  O_SIN, O_COS, O_TAN, O_ASIN, O_ACOS, O_ATAN, O_SINH, O_COSH, O_TANH,\n  O_SQRT, O_EXP, O_LN, O_LOG, O_ABS, O_FLOOR, O_CEIL, O_ROUND,\n  O_ATAN2, O_MIN, O_MAX, O_POWF,\n  O_LPAR                               /* seulement sur la pile des op\u00e9rateurs */\n};\n\nstatic const struct { const char *name; uint8_t op, args; } FN[] = {\n  {\"sin\", O_SIN, 1}, {\"cos\", O_COS, 1}, {\"tan\", O_TAN, 1}, {\"asin\", O_ASIN, 1}, {\"acos\", O_ACOS, 1},\n  {\"atan\", O_ATAN, 1}, {\"sinh\", O_SINH, 1}, {\"cosh\", O_COSH, 1}, {\"tanh\", O_TANH, 1}, {\"sqrt\", O_SQRT, 1},\n  {\"exp\", O_EXP, 1}, {\"ln\", O_LN, 1}, {\"log\", O_LOG, 1}, {\"abs\", O_ABS, 1}, {\"floor\", O_FLOOR, 1},\n  {\"ceil\", O_CEIL, 1}, {\"round\", O_ROUND, 1}, {\"atan2\", O_ATAN2, 2}, {\"min\", O_MIN, 2}, {\"max\", O_MAX, 2},\n  {\"pow\", O_POWF, 2},\n};\n\nstatic int prec(int op) { return op == O_ADD || op == O_SUB ? 1 : op == O_NEG ? 2 : op == O_MUL || op == O_DIV || op == O_MOD ? 3 : op == O_POW ? 5 : 0; }\nstatic int is_fn(int op) { return op >= O_SIN && op <= O_POWF; }\nstatic int nargs(int op)\n{\n  if (op <= O_B) return 0;\n  if (op == O_NEG || (is_fn(op) && op < O_ATAN2)) return 1;\n  return 2;\n}\n\nint expr_compile(expr_t *e, const char *s)\n{\n  uint8_t st[EXPR_MAX]; int sp = 0, depth = 0;\n  int prev_val = 0;                         /* le jeton pr\u00e9c\u00e9dent est-il une valeur ? */\n  const char *p = s;\n  e->n = 0;\n\n#define EMIT(o, val) do { if (e->n >= EXPR_MAX) goto err; e->op[e->n] = (uint8_t)(o); e->v[e->n] = (val); e->n++; \\\n                          depth += 1 - nargs(o); if (depth < 1) goto err; } while (0)\n#define PUSH(o) do { if (sp >= EXPR_MAX) goto err; st[sp++] = (uint8_t)(o); } while (0)\n#define IMPLICIT() do { if (prev_val) { while (sp && st[sp - 1] != O_LPAR && !is_fn(st[sp - 1]) && prec(st[sp - 1]) >= prec(O_MUL)) { sp--; EMIT(st[sp], 0); } PUSH(O_MUL); } } while (0)\n\n  while (*p) {\n    char c = *p;\n    if (c == ' ' || c == '\\t') { p++; continue; }\n    if (isdigit((unsigned char)c) || (c == '.' && isdigit((unsigned char)p[1]))) {\n      char *end; float v = strtof(p, &end);\n      IMPLICIT();\n      EMIT(O_NUM, v); p = end; prev_val = 1; continue;\n    }\n    if (isalpha((unsigned char)c)) {\n      char id[8]; int k = 0;\n      while (isalnum((unsigned char)*p) && k < 7) id[k++] = (char)tolower((unsigned char)*p++);\n      id[k] = 0;\n      if (isalnum((unsigned char)*p)) goto err;\n      IMPLICIT();\n      if (!strcmp(id, \"x\")) { EMIT(O_X, 0); prev_val = 1; continue; }\n      if (!strcmp(id, \"a\")) { EMIT(O_A, 0); prev_val = 1; continue; }\n      if (!strcmp(id, \"b\")) { EMIT(O_B, 0); prev_val = 1; continue; }\n      if (!strcmp(id, \"pi\")) { EMIT(O_NUM, 3.14159265f); prev_val = 1; continue; }\n      if (!strcmp(id, \"e\")) { EMIT(O_NUM, 2.71828183f); prev_val = 1; continue; }\n      int f = -1;\n      for (unsigned i = 0; i < sizeof FN / sizeof FN[0]; i++) if (!strcmp(id, FN[i].name)) f = (int)i;\n      if (f < 0) goto err;\n      while (*p == ' ') p++;\n      if (*p != '(') goto err;\n      PUSH(FN[f].op); PUSH(O_LPAR); p++; prev_val = 0; continue;\n    }\n    if (c == '(') { IMPLICIT(); PUSH(O_LPAR); p++; prev_val = 0; continue; }\n    if (c == ')' || c == ',') {\n      while (sp && st[sp - 1] != O_LPAR) { sp--; EMIT(st[sp], 0); }\n      if (!sp || !prev_val) goto err;\n      if (c == ')') {\n        sp--;                                         /* enl\u00e8ve '(' */\n        if (sp && is_fn(st[sp - 1])) { sp--; EMIT(st[sp], 0); }\n        prev_val = 1;\n      } else {\n        if (sp < 2 || !is_fn(st[sp - 2]) || nargs(st[sp - 2]) != 2) goto err;\n        prev_val = 0;\n      }\n      p++; continue;\n    }\n    int op = c == '+' ? O_ADD : c == '-' ? O_SUB : c == '*' ? O_MUL : c == '/' ? O_DIV : c == '%' ? O_MOD : c == '^' ? O_POW : -1;\n    if (op < 0) goto err;\n    if (!prev_val) {\n      if (op == O_SUB) op = O_NEG;\n      else if (op == O_ADD) { p++; continue; }\n      else goto err;\n    }\n    if (op != O_NEG) {\n      while (sp && st[sp - 1] != O_LPAR && !is_fn(st[sp - 1]) &&\n             (prec(st[sp - 1]) > prec(op) || (prec(st[sp - 1]) == prec(op) && op != O_POW))) { sp--; EMIT(st[sp], 0); }\n    }\n    PUSH(op); p++; prev_val = 0;\n  }\n  if (!prev_val) goto err;\n  while (sp) { sp--; if (st[sp] == O_LPAR) goto err; EMIT(st[sp], 0); }\n  if (depth != 1) goto err;\n  return 0;\nerr:\n  e->n = 0;\n  return (int)(p - s) + 1;\n#undef EMIT\n#undef PUSH\n#undef IMPLICIT\n}\n\nfloat expr_eval(const expr_t *e, float x, float a, float b)\n{\n  float s[EXPR_MAX]; int n = 0;\n  if (!e->n) return NAN;\n  for (int i = 0; i < e->n; i++) {\n    int o = e->op[i];\n    float r, u = n ? s[n - 1] : 0, w = n > 1 ? s[n - 2] : 0;\n    switch (o) {\n      case O_NUM: s[n++] = e->v[i]; continue;\n      case O_X: s[n++] = x; continue;\n      case O_A: s[n++] = a; continue;\n      case O_B: s[n++] = b; continue;\n      case O_ADD: r = w + u; break;\n      case O_SUB: r = w - u; break;\n      case O_MUL: r = w * u; break;\n      case O_DIV: r = w / u; break;\n      case O_MOD: r = fmodf(w, u); break;\n      case O_POW: case O_POWF: r = powf(w, u); break;\n      case O_ATAN2: r = atan2f(w, u); break;\n      case O_MIN: r = w < u ? w : u; break;\n      case O_MAX: r = w > u ? w : u; break;\n      case O_NEG: s[n - 1] = -u; continue;\n      case O_SIN: s[n - 1] = sinf(u); continue;\n      case O_COS: s[n - 1] = cosf(u); continue;\n      case O_TAN: s[n - 1] = tanf(u); continue;\n      case O_ASIN: s[n - 1] = asinf(u); continue;\n      case O_ACOS: s[n - 1] = acosf(u); continue;\n      case O_ATAN: s[n - 1] = atanf(u); continue;\n      case O_SINH: s[n - 1] = sinhf(u); continue;\n      case O_COSH: s[n - 1] = coshf(u); continue;\n      case O_TANH: s[n - 1] = tanhf(u); continue;\n      case O_SQRT: s[n - 1] = sqrtf(u); continue;\n      case O_EXP: s[n - 1] = expf(u); continue;\n      case O_LN: s[n - 1] = logf(u); continue;\n      case O_LOG: s[n - 1] = log10f(u); continue;\n      case O_ABS: s[n - 1] = fabsf(u); continue;\n      case O_FLOOR: s[n - 1] = floorf(u); continue;\n      case O_CEIL: s[n - 1] = ceilf(u); continue;\n      case O_ROUND: s[n - 1] = roundf(u); continue;\n      default: return NAN;\n    }\n    s[n - 2] = r; n--;                 /* op\u00e9rateurs \u00e0 2 arguments */\n  }\n  return n == 1 ? s[0] : NAN;\n}\n";
+const EXPR_H="/* expr.h \u2014 STM32 Studio : \u00e9valuateur de formules scientifiques\n * Syntaxe : nombres (1.5, 2e-3), variables x a b, constantes pi e,\n * + - * / % ^ (puissance, associative \u00e0 droite), parenth\u00e8ses, multiplication implicite (2x, 3(x+1), 2pi),\n * fonctions : sin cos tan asin acos atan sinh cosh tanh sqrt exp ln log (base 10) abs floor ceil round\n *             atan2(y,x) min(a,b) max(a,b) pow(a,b)          \u2014 angles en radians */\n#ifndef STUDIO_EXPR_H\n#define STUDIO_EXPR_H\n#include <stdint.h>\n\n#define EXPR_MAX 64\n\ntypedef struct {\n  uint8_t n;\n  uint8_t op[EXPR_MAX];\n  float   v[EXPR_MAX];\n} expr_t;\n\n/* 0 = OK, sinon position (1..) de l'erreur dans le texte */\nint   expr_compile(expr_t *e, const char *s);\n/* NaN si la formule n'a pas \u00e9t\u00e9 compil\u00e9e correctement ou si le calcul est impossible */\nfloat expr_eval(const expr_t *e, float x, float a, float b);\n\n#endif\n";
+const AUDIO_README=`
+Audio (blocs Micros / Son / Bip)
+  Copier aussi audio.c et audio.h. Ajouter au projet stm32746g_discovery_audio.c et
+  Components/wm8994/wm8994.c du BSP, activer HAL_SAI_MODULE_ENABLED et HAL_I2C_MODULE_ENABLED.
+  audio.c définit les interruptions DMA2_Stream4/7 : ne pas configurer SAI2 dans CubeMX.
+  Sortie sur la prise casque CN10 (vert), micros MEMS U20/U21 à côté de l'écran.
+`;
+
+/* ================= ZIP (stockage sans compression) ================= */
+const CRC=(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0}return t})();
+function crc32(u){let c=0xFFFFFFFF;for(let i=0;i<u.length;i++)c=CRC[(c^u[i])&255]^(c>>>8);return(c^0xFFFFFFFF)>>>0}
+function makeZip(files){const enc=new TextEncoder,parts=[],cen=[];let off=0;
+  for(const[name,txt]of Object.entries(files)){const nm=enc.encode(name),data=enc.encode(txt),c=crc32(data);
+    const h=new DataView(new ArrayBuffer(30));h.setUint32(0,0x04034b50,true);h.setUint16(4,20,true);h.setUint16(6,0x0800,true);h.setUint32(14,c,true);h.setUint32(18,data.length,true);h.setUint32(22,data.length,true);h.setUint16(26,nm.length,true);
+    parts.push(new Uint8Array(h.buffer),nm,data);
+    const ch=new DataView(new ArrayBuffer(46));ch.setUint32(0,0x02014b50,true);ch.setUint16(4,20,true);ch.setUint16(6,20,true);ch.setUint16(8,0x0800,true);ch.setUint32(16,c,true);ch.setUint32(20,data.length,true);ch.setUint32(24,data.length,true);ch.setUint16(28,nm.length,true);ch.setUint32(42,off,true);
+    cen.push(new Uint8Array(ch.buffer),nm);off+=30+nm.length+data.length}
+  const cs=cen.reduce((a,b)=>a+b.length,0),e=new DataView(new ArrayBuffer(22));e.setUint32(0,0x06054b50,true);e.setUint16(8,Object.keys(files).length,true);e.setUint16(10,Object.keys(files).length,true);e.setUint32(12,cs,true);e.setUint32(16,off,true);
+  return new Blob([...parts,...cen,new Uint8Array(e.buffer)],{type:'application/zip'})}
+function download(blob,name){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)}
+
+/* ================= Web Serial ================= */
+let port=null,writer=null,reader=null;
+let pipeDone=null;
+async function connect(){
+  if(port){
+    try{if(AU.on)await audioStop()}catch(e){}
+    try{reader&&await reader.cancel()}catch(e){}try{reader&&reader.releaseLock()}catch(e){}
+    try{writer&&await writer.close()}catch(e){}try{pipeDone&&await pipeDone}catch(e){}
+    try{await port.close()}catch(e){}
+    port=null;writer=null;reader=null;$('bConn').classList.remove('on');$('bConn').textContent='🔌 Connecter USB';stat();clog('— déconnecté —','#ff9800');return}
+  if(!('serial' in navigator)){toast('Web Serial indisponible : utilise Chrome ou Edge sur PC');return}
+  try{port=await navigator.serial.requestPort();await port.open({baudRate:115200,bufferSize:65536});}catch(e){port=null;toast('Connexion annulée');return}
+  $('bConn').classList.add('on');$('bConn').textContent='🔌 Déconnecter';clog('— connecté —','#03a9f4');stat();
+  const enc=new TextEncoderStream();pipeDone=enc.readable.pipeTo(port.writable).catch(()=>{});writer=enc.writable.getWriter();
+  reader=port.readable.getReader();
+  setTimeout(()=>serialSend('@?\n'),300);
+  readLoop();
+}
+/* flux série : lignes de texte + trames binaires 0x01 type lenLo lenHi données */
+async function readLoop(){
+  const dec=new TextDecoder();let txt=[],st=0,ft=0,fl=0,fb=null,fp=0;
+  try{while(true){const{value,done}=await reader.read();if(done)break;
+    for(let i=0;i<value.length;i++){const c=value[i];
+      if(st===0){if(c===1)st=1;else if(c===10){onLine(dec.decode(new Uint8Array(txt)).replace(/\r$/,''));txt=[]}else if(txt.length<4000)txt.push(c)}
+      else if(st===1){ft=c;st=2}
+      else if(st===2){fl=c;st=3}
+      else if(st===3){fl|=c<<8;fb=new Uint8Array(fl);fp=0;if(fl)st=4;else{onFrame(ft,fb);st=0}}
+      else{const n=Math.min(fl-fp,value.length-i);fb.set(value.subarray(i,i+n),fp);fp+=n;i+=n-1;if(fp>=fl){onFrame(ft,fb);st=0}}
+    }}}catch(e){}
+}
+function onFrame(t,data){if(t===65)audioIn(data);else if(t===70&&EX.dl){EX.dl.chunks.push(data);EX.dl.got+=data.length;exProgress(EX.dl.got,EX.dl.size)}}
+function onLine(l){
+  if(l.startsWith('@FE ')){const m=l.match(/^@FE ([DF]) (\d+) (\S+) (.*)$/);if(m&&EX.collect)EX.collect.push({dir:m[1]==='D',size:+m[2],date:m[3].replace('_',' '),name:m[4]});return}
+  if(l.startsWith('@NET ')){const ip=l.slice(5).trim();if(/^\d+\.\d+\.\d+\.\d+(:\d+)?$/.test(ip)&&ip!==$('exIp').value){$('exIp').value=ip;try{localStorage.setItem('stm32studio_ip',ip)}catch(e){}exNetOk=null;exModeShow();clog('🌐 Carte joignable en Ethernet : '+ip+' (transferts de fichiers rapides)','#4caf50');return}}
+  if(l.startsWith('@FS ')){const m=l.split(' ');EX.space={total:+m[1],free:+m[2]};exSpace()}
+  const ws=waiters.filter(w=>w.re.test(l));if(ws.length){waiters=waiters.filter(x=>!ws.includes(x));ws.forEach(w=>w.res(l))}
+  if(/^@OK (FW|FL|FR|FO|FC|FX|AC)/.test(l)||l.startsWith('@FS '))return;
+  if(/^@(OK|I)/.test(l)){clog(l,'#4caf50');return}if(/^@(ERR|W)/.test(l)){clog(l,'#ff9800');return}
+  if(l.startsWith('@D')){l.slice(2).trim().split(/\s+/).forEach(t=>{const m=t.match(/^(\d+)\.(\d+)=(-?[\d.]+)$/);if(m)LIVE[m[1]+'.'+m[2]]=+m[3]});if(liveOn)refreshVals();return}
+  clog(l);
+}
+async function serialSend(s,quiet){if(!writer){toast('Carte non connectée');return false}await writer.write(s);if(!quiet)clog('> '+s.trim(),'#ffd54f');return true}
+
+/* ================= Programme pour le firmware ================= */
+const PIDX=l=>l.charCodeAt(0)-65;
+const clean=(t,n)=>String(t??'').replace(/[|\r\n]/g,'/').slice(0,n);
+function fwParams(b,widx){const p=b.p,d=[0,0,0,0,'',''];
+  const W=k=>widx[p.w]??-1;
+  switch(b.type){
+    case'CONST':d[0]=+p.v||0;break;
+    case'DIN':{const[pt,n]=PINS[p.pin];d[0]=PIDX(pt);d[1]=n;d[2]={none:0,up:1,down:2}[p.pull];d[3]=p.inv==='oui'?1:0;break}
+    case'DOUT':{const[pt,n]=PINS[p.pin];d[0]=PIDX(pt);d[1]=n;d[2]=p.inv==='oui'?1:0;break}
+    case'ADC':{const[pt,n,ch]=ADCS[p.pin];d[0]=ch;d[1]=PIDX(pt);d[2]=n;break}
+    case'HMI_BTN':case'HMI_SLIDER':case'HMI_SWITCH':case'HMI_BAR':case'HMI_LED':d[0]=W();break;
+    case'HMI_LABEL':d[0]=W();d[1]=+p.dec||0;d[4]=clean(p.pre,39);d[5]=clean(p.suf,23);break;
+    case'TON':case'TOF':case'TP':d[0]=Math.max(0,p.pt|0);break;
+    case'CLOCK':d[0]=Math.max(1,Math.round(p.per/2));break;
+    case'CTU':case'CTD':d[0]=p.pv|0;break;
+    case'SCALE':{const r=p.i1-p.i0;d[0]=+p.o0;d[1]=r?(p.o1-p.o0)/r:0;d[2]=+p.i0;break}
+    case'LIMIT':d[0]=+p.lo;d[1]=+p.hi;break;
+    case'PRINT':d[4]=clean(p.txt,39);break;
+    case'TONE':d[0]=+p.vol;break;
+    case'BEEP':d[0]=+p.freq;d[1]=+p.dur;d[2]=+p.vol;break;
+    case'HMI_COLOR':d[0]=W();d[4]=p.con;d[5]=p.coff;break;
+    case'FORMULA':d[4]=clean(p.expr,63);break;
+    case'EVAL':d[0]=W();break;
+    case'PLOT':d[0]=W();d[1]=p.src?(widx[p.src]??-1):-1;d[4]=p.src?'':clean(p.expr,63);break;
+    case'CHART_ADD':d[0]=W();d[1]=Math.max(1,p.per|0);break;
+    case'SD_LOG':d[4]=clean(p.file.startsWith('/')?p.file:'/'+p.file,39);break;
+  }
+  return d;
+}
+function genProg(){
+  const{order,cycle}=topo();if(cycle)return{err:'Boucle dans le schéma'};
+  const L=[`C|${Math.max(1,P.cycle|0)}|${P.screen.bg}`],widx={};
+  P.widgets.forEach((w,i)=>{widx[w.id]=i;
+    const sh=SHAPES.includes(w.type),mn=sh?(w.radius|0):(w.min|0),mx=sh?(w.type==='line'?(w.thick|0):(w.border|0)):(w.max|0),tx=sh?(w.bcolor||''):w.type==='chart'?'':clean(w.text,120);
+    L.push(['W',i,w.type,w.x|0,w.y|0,w.w|0,w.h|0,w.color||'#ffffff',w.font||14,mn,mx,w.value|0,w.checked?1:0,tx].join('|'))});
+  const warn=[];
+  order.forEach(b=>{const d=DEFS[b.type];if(b.type==='UDP_SEND')warn.push(d.label+' #'+b.id);
+    const src=d.ins.map((_,k)=>{const w=P.wires.find(w=>w.t===b.id&&w.i===k);return w?`${w.f}.${w.o}`:'='+(d.dflt[k]??0)}).join(',');
+    L.push(['B',b.id,b.type,src,...fwParams(b,widx)].join('|'))});
+  const enc=new TextEncoder;let sum=0;L.forEach(l=>{for(const x of enc.encode(l))sum+=x;sum+=10});
+  return{lines:L,sum:sum&65535,warn};
+}
+let waiters=[];
+function waitLine(re,ms){return new Promise(res=>{const w={re,res};waiters.push(w);setTimeout(()=>{if(waiters.includes(w)){waiters=waiters.filter(x=>x!==w);res(null)}},ms)})}
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+async function upload(){
+  if(!writer){toast('Connecte d\'abord la carte (🔌)');return}
+  const g=genProg();if(g.err){toast(g.err);return}
+  const bt=$('bUp');bt.disabled=true;
+  try{
+    clog(`— téléversement : ${g.lines.length} lignes —`,'#03a9f4');
+    if(g.warn.length)clog('⚠ ignorés par le firmware 1.0 : '+g.warn.join(', '),'#ff9800');
+    await writer.write('\n@P BEGIN\n');
+    if(!await waitLine(/^@OK BEGIN/,2000)){clog('Pas de réponse : le firmware STM32 Studio est-il flashé ?','#f44336');return}
+    let chunk='';for(const l of g.lines){chunk+=l+'\n';if(chunk.length>512){await writer.write(chunk);chunk='';await sleep(50)}}
+    if(chunk)await writer.write(chunk);
+    await sleep(50);
+    const ok=waitLine(/^@(OK|ERR)/,8000);
+    await writer.write(`@P END ${g.sum}\n`);
+    const r=await ok;
+    if(!r)toast('Pas de confirmation de la carte');else if(r.startsWith('@OK'))toast('Programme téléversé ✓');else toast('Erreur : '+r);
+  }finally{bt.disabled=false}
+}
+
+/* ================= Explorateur microSD ================= */
+const EX={path:'/',items:[],sel:new Set,hist:[],collect:null,dl:null,space:null,sort:'name',asc:true,busy:false,root:[]};
+const join=(d,n)=>(d.endsWith('/')?d:d+'/')+n;
+const parentOf=d=>{if(d==='/')return'/';const i=d.replace(/\/$/,'').lastIndexOf('/');return i<=0?'/':d.slice(0,i)};
+const hsize=n=>n<1024?n+' o':n<1048576?(n/1024).toFixed(1)+' Ko':(n/1048576).toFixed(1)+' Mo';
+const EXT={txt:['📝','Document texte'],csv:['📊','Fichier CSV'],log:['📝','Journal'],json:['📝','Fichier JSON'],ini:['⚙','Configuration'],md:['📝','Markdown'],
+  wav:['🎵','Son WAV'],mp3:['🎵','Son MP3'],bmp:['🖼','Image BMP'],png:['🖼','Image PNG'],jpg:['🖼','Image JPEG'],jpeg:['🖼','Image JPEG'],gif:['🖼','Image GIF'],
+  bin:['⚙','Fichier binaire'],hex:['⚙','Fichier HEX'],c:['📄','Source C'],h:['📄','En-tête C'],py:['📄','Script Python'],bas:['📄','Programme BASIC'],html:['🌐','Page HTML'],nes:['🎮','ROM NES']};
+const extOf=n=>{const i=n.lastIndexOf('.');return i>0?n.slice(i+1).toLowerCase():''};
+const iconOf=it=>it.dir?['📁','Dossier de fichiers']:(EXT[extOf(it.name)]||['📄','Fichier '+(extOf(it.name).toUpperCase()||'')]);
+const TEXTX=['txt','csv','log','json','ini','md','c','h','py','bas','html','js','xml','cfg'],IMGX=['bmp','png','jpg','jpeg','gif'];
+/* ---------- liaison réseau (firmware 1.4 : serveur HTTP de la carte) ---------- */
+let exNetOk=null;
+function netBase(){const v=($('exIp').value||'').trim();return v&&exNetOk!==false?'http://'+v.replace(/^https?:\/\//,'').replace(/\/$/,''):null}
+const encPath=pth=>pth.split('/').map(encodeURIComponent).join('/');
+async function netFetch(url,opt,ms){const ac=new AbortController(),t=setTimeout(()=>ac.abort(),ms||5000);
+  try{const r=await fetch(url,Object.assign({signal:ac.signal},opt||{}));const j=r.headers.get('content-type')?.includes('json')?await r.json():null;
+    if(!r.ok){toast('Erreur : '+(j&&j.msg||r.status));return null}return j||{ok:1}}
+  catch(e){exNetFail();return null}finally{clearTimeout(t)}}
+function exNetFail(){if(exNetOk===false)return;exNetOk=false;exModeShow();toast(writer?'Carte injoignable en réseau : passage par l\'USB':'Carte injoignable en réseau (vérifie l\'IP et le câble)')}
+function exModeShow(){const m=$('exMode'),b=netBase();m.className=b?'net':(writer?'usb':'');m.textContent=b?'🌐 Réseau':(writer?'🔌 USB (lent)':'non connecté')}
+function exRate(bytes,t0){const s=(performance.now()-t0)/1000;if(bytes<2048||s<=0)return;$('exRate').textContent=`${hsize(bytes)} en ${s.toFixed(1)} s · ${hsize(bytes/s)}/s`}
+function xhr(method,url,body,onprog,type){return new Promise(res=>{const x=new XMLHttpRequest();x.open(method,url);if(type)x.responseType=type;x.timeout=0;
+  (body?x.upload:x).onprogress=e=>onprog&&onprog(e.loaded,e.total);
+  x.onload=()=>res(x.status>=200&&x.status<300?x:null);x.onerror=()=>{exNetFail();res(null)};x.send(body||null)})}
+$('exIp').value=(()=>{try{return localStorage.getItem('stm32studio_ip')||''}catch(e){return''}})();
+$('exIp').onchange=()=>{try{localStorage.setItem('stm32studio_ip',$('exIp').value.trim())}catch(e){}exNetOk=null;exModeShow();exLoad(EX.path,true)};
+function exLock(b){EX.busy=b;$('ex').style.cursor=b?'progress':''}
+async function fsCmd(cmd,re,to){if(!writer){toast('Connecte d\'abord la carte (🔌)');return null}const w=waitLine(re||/^@(OK|ERR)/,to||6000);await serialSend(cmd+'\n',true);const r=await w;
+  if(!r){toast('La carte ne répond pas');return null}if(r.startsWith('@ERR')){toast(r.replace(/^@ERR F \d+ /,'Erreur : '));return null}return r}
+async function exLoad(path,noHist){if(EX.busy)return;
+  const nb=netBase();
+  if(nb){exLock(true);try{const j=await netFetch(nb+'/api/ls?p='+encodeURIComponent(path),null,6000);
+      if(j&&j.items){if(!noHist&&path!==EX.path)EX.hist.push(EX.path);EX.path=path;EX.items=j.items.map(i=>({dir:!!i.d,size:i.s,date:i.t,name:i.n}));EX.sel.clear();exNetOk=true;
+        if(path==='/')EX.root=EX.items.filter(i=>i.dir).map(i=>i.name);const d=await netFetch(nb+'/api/df');if(d&&d.total)EX.space={total:d.total,free:d.free};exModeShow();exRender();return}}
+    finally{exLock(false)}if(!writer)return}
+  exLock(true);
+  try{EX.collect=[];const r=await fsCmd('@FL '+path,/^@(OK FL|ERR)/,8000);if(r===null){EX.collect=null;return}
+    if(!noHist&&path!==EX.path)EX.hist.push(EX.path);EX.path=path;EX.items=EX.collect;EX.collect=null;EX.sel.clear();
+    if(path==='/')EX.root=EX.items.filter(i=>i.dir).map(i=>i.name);
+    await fsCmd('@FS',/^@(FS|ERR)/,4000);exRender()}finally{exLock(false)}}
+function exSorted(){const k=EX.sort,m=EX.asc?1:-1;return[...EX.items].sort((a,b)=>(b.dir-a.dir)||(k==='size'?(a.size-b.size):k==='date'?a.date.localeCompare(b.date):k==='type'?iconOf(a)[1].localeCompare(iconOf(b)[1]):a.name.localeCompare(b.name,'fr',{numeric:true}))*m)}
+function exRender(){
+  const cr=$('exCrumb');cr.innerHTML='';const add=(t,pth)=>{const sp=document.createElement('span');sp.textContent=t;sp.onclick=()=>exLoad(pth);cr.appendChild(sp)};
+  add('💾 Carte SD','/');let acc='';EX.path.split('/').filter(Boolean).forEach(seg=>{acc+='/'+seg;const e=document.createElement('em');e.textContent='›';cr.appendChild(e);add(seg,acc)});
+  const tr=$('exTree');tr.innerHTML='';const td=(t,pth)=>{const d=document.createElement('div');d.textContent=t;d.className=EX.path===pth?'on':'';d.onclick=()=>exLoad(pth);tr.appendChild(d)};
+  td('🖥 Ce PC','/');td('  💾 Carte SD (STM32)','/');EX.root.forEach(n=>td('      📁 '+n,'/'+n));
+  const tb=$('exBody');tb.innerHTML='';
+  exSorted().forEach(it=>{const r=document.createElement('tr');r.className='it'+(EX.sel.has(it.name)?' on':'');const[ic,ty]=iconOf(it);
+    r.innerHTML=`<td>${ic} <span></span></td><td class="dt">${it.date}</td><td class="ty">${ty}</td><td class="sz">${it.dir?'':hsize(it.size)}</td>`;r.querySelector('span').textContent=it.name;
+    r.dataset.n=it.name;
+    r.onclick=e=>{if(!(e.ctrlKey||e.metaKey))EX.sel.clear();EX.sel.has(it.name)&&(e.ctrlKey||e.metaKey)?EX.sel.delete(it.name):EX.sel.add(it.name);exSelShow()};
+    r.ondblclick=()=>it.dir?exLoad(join(EX.path,it.name)):exOpen(it);
+    r.oncontextmenu=e=>{e.preventDefault();if(!EX.sel.has(it.name)){EX.sel.clear();EX.sel.add(it.name);exSelShow()}exMenu(e,it)};
+    tb.appendChild(r)});
+  $('exEmpty').style.display=EX.items.length?'none':'';$('exEmpty').textContent=(writer||netBase())?'Ce dossier est vide':'Connecte la carte (🔌 USB) ou indique son IP Ethernet, puis clique sur ⟳';exModeShow();
+  $('exCount').textContent=EX.items.length+' élément(s)';
+  exSelShow();}
+/* met à jour la sélection sans reconstruire la liste (sinon le double-clic est perdu) */
+function exSelShow(){
+  document.querySelectorAll('#exBody tr.it').forEach(r=>r.classList.toggle('on',EX.sel.has(r.dataset.n)));
+  const ss=[...EX.sel].map(n=>EX.items.find(i=>i.name===n)).filter(Boolean);$('exSel').textContent=ss.length?ss.length+' sélectionné(s)'+(ss.some(i=>!i.dir)?' · '+hsize(ss.reduce((a,i)=>a+(i.dir?0:i.size),0)):''):'';
+  exSpace();}
+function exSpace(){$('exSpace').textContent=EX.space?`${hsize(EX.space.free*1024)} libres sur ${hsize(EX.space.total*1024)}`:''}
+function exProgress(a,b){const p=$('exProg');if(!b){p.style.display='none';return}p.style.display='inline-block';p.firstChild.style.width=Math.min(100,a/b*100)+'%'}
+async function exRead(it){if(EX.busy)return null;
+  const nb=netBase();
+  if(nb){exLock(true);const t0=performance.now();try{const x=await xhr('GET',nb+'/f'+encPath(join(EX.path,it.name)),null,(a)=>exProgress(a,it.size),'blob');
+      exProgress(0,0);if(x){exRate(it.size,t0);return x.response}if(!writer)return null}finally{exLock(false)}}
+  exLock(true);const t0=performance.now();
+  try{EX.dl={chunks:[],got:0,size:it.size};
+    const endW=waitLine(/^@(OK FR END|ERR)/,15000+it.size/5);   /* écouté AVANT l'envoi : la fin peut arriver dans le même paquet USB */
+    const r=await fsCmd('@FR '+join(EX.path,it.name),/^@(OK FR \d|ERR)/,6000);if(!r){EX.dl=null;return null}
+    const end=await endW;const dl=EX.dl;EX.dl=null;exProgress(0,0);
+    if(!end||end.startsWith('@ERR')){toast('Lecture interrompue');serialSend('@FX\n',true);return null}
+    exRate(it.size,t0);return new Blob(dl.chunks)}finally{exLock(false)}}
+async function exDownload(){for(const n of EX.sel){const it=EX.items.find(i=>i.name===n);if(!it||it.dir)continue;const b=await exRead(it);if(b)download(b,it.name)}}
+let exViewBlob=null,exViewName='';
+async function exOpen(it){const x=extOf(it.name);
+  if(!(TEXTX.includes(x)||IMGX.includes(x)||x==='wav')||it.size>400000){const b=await exRead(it);if(b)download(b,it.name);return}
+  const b=await exRead(it);if(!b)return;exViewBlob=b;exViewName=it.name;$('exVName').textContent=it.name+' — '+hsize(it.size);const vb=$('exVBody');vb.innerHTML='';
+  if(TEXTX.includes(x)){const pre=document.createElement('pre');pre.textContent=await b.text();vb.appendChild(pre)}
+  else if(x==='wav'){const a=document.createElement('audio');a.controls=true;a.src=URL.createObjectURL(b);vb.appendChild(a)}
+  else{const im=document.createElement('img');im.src=URL.createObjectURL(b);vb.appendChild(im)}
+  $('exView').style.display='flex'}
+const b64=u8=>{let s='';for(let i=0;i<u8.length;i+=0x8000)s+=String.fromCharCode.apply(null,u8.subarray(i,i+0x8000));return btoa(s)};
+async function exUpload(files){if(EX.busy)return;
+  const nb=netBase();
+  if(nb){for(const f of files){exLock(true);const t0=performance.now();let x=null;
+      try{x=await xhr('PUT',nb+'/f'+encPath(join(EX.path,f.name)),f,(a,b)=>exProgress(a,b||f.size))}finally{exProgress(0,0);exLock(false)}
+      if(x){exRate(f.size,t0);toast('Envoyé : '+f.name)}else{toast('Échec de l\'envoi : '+f.name);break}}
+    exLoad(EX.path,true);return}
+  if(!writer){toast('Connecte la carte (🔌 USB) ou indique son IP');return}
+  for(const f of files){exLock(true);let ok=false;
+    try{if(f.name.includes('|')){toast('Nom invalide : '+f.name);continue}
+      if(!await fsCmd('@FO '+join(EX.path,f.name),/^@(OK FO|ERR)/))continue;
+      var t0=performance.now();
+      const u=new Uint8Array(await f.arrayBuffer());let pos=0;ok=true;
+      while(pos<u.length){const ch=u.subarray(pos,pos+384);if(!await fsCmd('@FW '+b64(ch),/^@(OK FW|ERR)/,5000)){ok=false;break}pos+=ch.length;exProgress(pos,u.length)}
+      await fsCmd(ok?'@FC':'@FX',/^@(OK F[CX]|ERR)/)}
+    finally{exProgress(0,0);exLock(false)}
+    if(ok){exRate(f.size,t0);toast('Envoyé : '+f.name)}}
+  exLoad(EX.path,true)}
+async function exNewFolder(){let n='Nouveau dossier',k=2;while(EX.items.some(i=>i.name===n))n='Nouveau dossier ('+k++ +')';
+  n=prompt('Nom du nouveau dossier :',n);if(!n)return;const nb=netBase();
+  if(nb?await netFetch(nb+'/api/mkdir?p='+encodeURIComponent(join(EX.path,n)),{method:'POST'}):await fsCmd('@FM '+join(EX.path,n)))exLoad(EX.path,true)}
+async function exRename(){const n=[...EX.sel][0];if(!n)return;const nn=prompt('Nouveau nom :',n);if(!nn||nn===n)return;
+  if(/[|]/.test(nn)){toast('Caractère | interdit');return}const nb=netBase();
+  if(nb?await netFetch(nb+'/api/mv?a='+encodeURIComponent(join(EX.path,n))+'&b='+encodeURIComponent(join(EX.path,nn)),{method:'POST'}):await fsCmd('@FN '+join(EX.path,n)+'|'+join(EX.path,nn)))exLoad(EX.path,true)}
+async function exDelete(){const ns=[...EX.sel];if(!ns.length)return;
+  if(!confirm(ns.length===1?`Supprimer définitivement « ${ns[0]} » de la carte SD ?`:`Supprimer définitivement ces ${ns.length} éléments de la carte SD ?`))return;
+  const nb=netBase();
+  for(const n of ns){const it=EX.items.find(i=>i.name===n);const r=nb?await netFetch(nb+'/f'+encPath(join(EX.path,n)),{method:'DELETE'}):await fsCmd('@FD '+join(EX.path,n));if(!r&&it&&it.dir)toast('Le dossier « '+n+' » n\'est pas vide')}exLoad(EX.path,true)}
+function exMenu(e,it){const m=$('exMenu');m.innerHTML='';const add=(t,f)=>{const d=document.createElement('div');d.textContent=t;d.onclick=()=>{m.style.display='none';f()};m.appendChild(d)};
+  if(it){add(it.dir?'📂 Ouvrir':'👁 Ouvrir',()=>it.dir?exLoad(join(EX.path,it.name)):exOpen(it));if(!it.dir)add('⬇ Télécharger sur le PC',exDownload);add('✎ Renommer',exRename);add('🗑 Supprimer',exDelete)}
+  else{add('⟳ Actualiser',()=>exLoad(EX.path,true));add('📁 Nouveau dossier',exNewFolder);add('⬆ Envoyer des fichiers…',()=>$('exFile').click())}
+  Object.assign(m.style,{left:e.clientX+'px',top:e.clientY+'px',display:'block'})}
+addEventListener('click',()=>$('exMenu').style.display='none');
+$('exList').oncontextmenu=e=>{if(e.target.closest('tr.it'))return;e.preventDefault();exMenu(e,null)};
+$('exRef').onclick=()=>exLoad(EX.path,true);$('exUp').onclick=()=>exLoad(parentOf(EX.path));
+$('exBack').onclick=()=>{if(EX.hist.length)exLoad(EX.hist.pop(),true)};
+$('exNew').onclick=exNewFolder;$('exPut').onclick=()=>$('exFile').click();$('exFile').onchange=e=>{exUpload([...e.target.files]);e.target.value=''};
+$('exGet').onclick=exDownload;$('exRen').onclick=exRename;$('exDel').onclick=exDelete;
+$('exVClose').onclick=()=>$('exView').style.display='none';$('exVSave').onclick=()=>exViewBlob&&download(exViewBlob,exViewName);
+document.querySelectorAll('#exList th').forEach(th=>th.onclick=()=>{const k=th.dataset.s;EX.asc=EX.sort===k?!EX.asc:true;EX.sort=k;exRender()});
+const exl=$('exList');exl.ondragover=e=>{e.preventDefault();exl.classList.add('drop')};exl.ondragleave=()=>exl.classList.remove('drop');
+exl.ondrop=e=>{e.preventDefault();exl.classList.remove('drop');if(e.dataTransfer.files.length)exUpload([...e.dataTransfer.files])};
+addEventListener('keydown',e=>{if(!$('vSD').classList.contains('act')||/INPUT|SELECT/.test(document.activeElement.tagName))return;
+  if(e.key==='F2'){e.preventDefault();exRename()}else if(e.key==='F5'){e.preventDefault();exLoad(EX.path,true)}else if(e.key==='Backspace'){e.preventDefault();exLoad(parentOf(EX.path))}
+  else if(e.key==='Delete'){e.preventDefault();exDelete()}else if(e.key==='Enter'){const n=[...EX.sel][0],it=EX.items.find(i=>i.name===n);if(it)it.dir?exLoad(join(EX.path,it.name)):exOpen(it)}});
+
+/* ================= Capture audio des micros ================= */
+const ULAW=new Int16Array(256).map((_,u)=>{u=~u&255;const sg=u&0x80,ex=(u>>4)&7,mt=u&15;let v=((mt<<3)+0x84)<<ex;v-=0x84;return sg?-v:v});
+const AU={on:false,rec:false,recBuf:[],recN:0,scope:new Float32Array(4000),sp:0,next:0,hist:[],raf:0,last:0,pk:0};
+async function audioStart(){if(!writer){toast('Connecte d\'abord la carte (🔌)');return}
+  const r=await fsCmd('@AC 1 '+$('auGain').value,/^@(OK AC|ERR)/,3000);if(!r)return;
+  AU.on=true;AU.next=0;AU.last=performance.now();$('auOn').textContent='■ Arrêter';$('auOn').classList.add('on');$('auRec').disabled=false;try{audioCtx()}catch(e){}
+  if(!AU.raf)AU.raf=requestAnimationFrame(auDraw)}
+async function audioStop(){if(AU.rec)auRecToggle();AU.on=false;$('auOn').textContent='▶ Écouter les micros';$('auOn').classList.remove('on');$('auRec').disabled=true;
+  if(writer)await fsCmd('@AC 0',/^@(OK AC|ERR)/,2000)}
+function audioIn(u8){if(!AU.on)return;const n=u8.length,f=new Float32Array(n),i16=new Int16Array(n);let a=0,pk=0;
+  for(let i=0;i<n;i++){const v=ULAW[u8[i]];i16[i]=v;f[i]=v/32768;a+=f[i]*f[i];pk=Math.max(pk,Math.abs(f[i]));AU.scope[AU.sp]=f[i];AU.sp=(AU.sp+1)%AU.scope.length}
+  const db=Math.max(0,20*Math.log10(Math.sqrt(a/n)+1e-9)+90);AU.lvl=db;AU.pk=Math.max(pk,AU.pk*0.9);AU.hist.push(pk);if(AU.hist.length>1000)AU.hist.shift();AU.last=performance.now();
+  if(AU.rec){AU.recBuf.push(i16);AU.recN+=n}
+  if($('auMon').checked){try{const ac=audioCtx(),b=ac.createBuffer(1,n,8000);b.copyToChannel(f,0);const src=ac.createBufferSource();src.buffer=b;src.connect(ac.destination);
+    const now=ac.currentTime;if(AU.next<now+0.05||AU.next>now+0.6)AU.next=now+0.15;src.start(AU.next);AU.next+=n/8000}catch(e){}}}
+function auDraw(){AU.raf=0;const c=$('auScope'),g=c.getContext('2d'),W=c.width=c.clientWidth,H=c.height=c.clientHeight;
+  g.fillStyle='#0d1117';g.fillRect(0,0,W,H);g.strokeStyle='#1f2633';g.lineWidth=1;for(let i=1;i<4;i++){g.beginPath();g.moveTo(0,H*i/4);g.lineTo(W,H*i/4);g.stroke()}
+  g.strokeStyle='#ec407a';g.lineWidth=1.5;g.beginPath();const N=AU.scope.length;for(let x=0;x<W;x++){const v=AU.scope[(AU.sp+Math.floor(x/W*N))%N];const y=H/2-v*H/2;x?g.lineTo(x,y):g.moveTo(x,y)}g.stroke();
+  const h=$('auHist'),hg=h.getContext('2d'),HW=h.width=h.clientWidth,HH=h.height;hg.fillStyle='#0d1117';hg.fillRect(0,0,HW,HH);hg.fillStyle='#03a9f4';
+  const n=AU.hist.length;for(let i=0;i<n;i++){const x=HW-(n-i)*HW/1000,v=AU.hist[i]*HH;hg.fillRect(x,HH/2-v/2,Math.max(1,HW/1000),v)}
+  $('auLvl').style.width=Math.min(100,(AU.lvl||0)/90*100)+'%';
+  const stale=AU.on&&performance.now()-AU.last>1500;
+  $('auInfo').textContent=(AU.on?(stale?'⚠ aucune donnée reçue (firmware 1.3 flashé ?)':'● '+Math.round(AU.lvl||0)+' dB'):'')+(AU.recN?'   ⏺ '+(AU.recN/8000).toFixed(1)+' s enregistrées':'');
+  if(AU.on||AU.recN)AU.raf=requestAnimationFrame(auDraw)}
+function auRecToggle(){AU.rec=!AU.rec;$('auRec').classList.toggle('on',AU.rec);$('auRec').textContent=AU.rec?'⏹ Arrêter l\'enregistrement':'⏺ Enregistrer';
+  if(AU.rec){AU.recBuf=[];AU.recN=0}$('auWav').disabled=AU.rec||!AU.recN}
+function auWav(){const n=AU.recN,b=new ArrayBuffer(44+n*2),v=new DataView(b);const W=(o,s)=>{for(let i=0;i<s.length;i++)v.setUint8(o+i,s.charCodeAt(i))};
+  W(0,'RIFF');v.setUint32(4,36+n*2,true);W(8,'WAVE');W(12,'fmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,8000,true);v.setUint32(28,16000,true);v.setUint16(32,2,true);v.setUint16(34,16,true);W(36,'data');v.setUint32(40,n*2,true);
+  let o=44;AU.recBuf.forEach(a=>{for(const x of a){v.setInt16(o,x,true);o+=2}});
+  const d=new Date(),pad=x=>String(x).padStart(2,'0');download(new Blob([b],{type:'audio/wav'}),`micros_${d.getFullYear()}${pad(d.getMonth()+1)}${pad(d.getDate())}_${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}.wav`)}
+$('auOn').onclick=()=>AU.on?audioStop():audioStart();
+$('auGain').onchange=()=>{if(AU.on)serialSend('@AC 1 '+$('auGain').value+'\n',true)};
+$('auRec').onclick=auRecToggle;$('auWav').onclick=auWav;
+
+/* ================= Projets exemples ================= */
+function exampleCalc(){
+  newProject();P.screen.bg='#0b1016';
+  P.widgets=[
+    {id:'formule',type:'input',x:6,y:6,w:300,h:40,text:'sin(x)*exp(-x/5)',color:'#26a69a',font:20},
+    {id:'btnEgal',type:'button',x:312,y:6,w:70,h:40,text:'=',color:'#455a64',font:28},
+    {id:'btnTracer',type:'button',x:388,y:6,w:86,h:40,text:'Tracer',color:'#00897b',font:20},
+    {id:'resultat',type:'label',x:10,y:52,w:460,h:26,text:'= ?',color:'#ffffff',font:20},
+    {id:'courbe',type:'chart',x:6,y:82,w:468,h:184,color:'#00e676',min:-1,max:1,value:200}];
+  const a=(t,x,y,p)=>addBlock(t,x,y,p),w=(b,o,c,i)=>P.wires.push({f:b.id,o,t:c.id,i});
+  const one=a('CONST',20,40,{v:1}),pulse=a('TP',200,40,{pt:200});w(one,0,pulse,0);
+  const be=a('HMI_BTN',20,160,{w:'btnEgal'}),oe=a('OR',200,160),xc=a('CONST',20,260,{v:2});
+  const ev=a('EVAL',380,160,{w:'formule'}),lb=a('HMI_LABEL',560,160,{w:'resultat',pre:'= ',suf:'',dec:'6'});
+  w(be,0,oe,0);w(pulse,0,oe,1);w(oe,0,ev,0);w(xc,0,ev,1);w(ev,0,lb,0);
+  const bt=a('HMI_BTN',20,380,{w:'btnTracer'}),ot=a('OR',200,380),x0=a('CONST',200,470,{v:0}),x1=a('CONST',200,560,{v:20});
+  const pl=a('PLOT',380,400,{w:'courbe',src:'formule',expr:''});
+  w(bt,0,ot,0);w(pulse,0,ot,1);w(ot,0,pl,0);w(x0,0,pl,1);w(x1,0,pl,2);
+}
+function exampleOscillo(){
+  newProject();P.screen.bg='#0b1016';
+  P.widgets=[{id:'titre',type:'label',x:10,y:6,w:300,h:28,text:'Oscilloscope du micro',color:'#ec407a',font:20},
+    {id:'niveau',type:'label',x:330,y:8,w:140,h:24,text:'0 dB',color:'#ffffff',font:20},
+    {id:'courbe',type:'chart',x:6,y:40,w:468,h:200,color:'#ec407a',min:0,max:90,value:150},
+    {id:'barre',type:'bar',x:6,y:248,w:468,h:18,color:'#ec407a',min:0,max:90,value:0}];
+  const a=(t,x,y,p)=>addBlock(t,x,y,p),w=(b,o,c,i)=>P.wires.push({f:b.id,o,t:c.id,i});
+  const m=a('MIC',20,60),ca=a('CHART_ADD',240,40,{w:'courbe',per:40}),lb=a('HMI_LABEL',240,160,{w:'niveau',suf:' dB',dec:'0'}),br=a('HMI_BAR',240,260,{w:'barre'});
+  w(m,0,ca,0);w(m,0,lb,0);w(m,0,br,0);
+}
+$('bEx').onchange=e=>{const v=e.target.value;e.target.value='';if(!v)return;
+  if(P.blocks.length&&!window.confirm('Remplacer le projet courant par cet exemple ?'))return;
+  if(simOn)toggleSim();({calc:exampleCalc,oscillo:exampleOscillo,demo:demo})[v]();sel=null;view={x:20,y:20,s:1};init();
+  toast(v==='calc'?'Exemple chargé : tape une formule, = calcule, Tracer dessine la courbe (▶ Simuler pour essayer)':'Exemple chargé');
+  if(v==='calc')showTab('vScreen')};
+
+/* ================= Studio servi par la carte (Ethernet) ================= */
+let BOARD=null,logPos=0xFFFFFFFF,audPos=null,logBuf='';
+async function boardDetect(){
+  if(!/^https?:$/.test(location.protocol))return;
+  try{const r=await fetch('/api/info',{cache:'no-store'});const j=await r.json();if(j.name!=='STM32Studio-FW')return}catch(e){return}
+  BOARD=location.origin;$('exIp').value=location.host;exNetOk=true;
+  writer={write:async s=>{await fetch('/api/rx',{method:'POST',body:s})},close:async()=>{}};
+  $('bConn').textContent='🌐 Carte '+location.host;$('bConn').classList.add('on');$('bConn').title='Studio servi par la carte : tout passe par le réseau';
+  $('bConn').onclick=()=>toast('Studio servi par la carte : liaison réseau active (pas besoin de câble USB)');
+  clog('— connecté à la carte par le réseau ('+location.host+') —','#03a9f4');stat();boardPoll();setTimeout(()=>serialSend('@?\n',true),400);
+}
+async function boardPoll(){
+  try{const r=await fetch('/api/log?s='+logPos,{cache:'no-store'});const t=await r.text();const nl=t.indexOf('\n');
+    if(nl>0){logPos=+t.slice(0,nl);logBuf+=t.slice(nl+1);const lines=logBuf.split('\n');logBuf=lines.pop();lines.forEach(l=>onLine(l.replace(/\r$/,'')))}
+    if(AU.on){const ra=await fetch('/api/audio?s='+(audPos??0xFFFFFFFF),{cache:'no-store'});const b=new Uint8Array(await ra.arrayBuffer());
+      if(b.length>=4){const p=new DataView(b.buffer).getUint32(0,true);if(audPos!==null)for(let k=4;k<b.length;k+=128)audioIn(b.subarray(k,Math.min(b.length,k+128)));audPos=p}}
+    else audPos=null}catch(e){}
+  setTimeout(boardPoll,150)}
+
+/* ================= Console / UI divers ================= */
+function clog(s,c){const e=$('clog'),d=document.createElement('div');if(c)d.style.color=c;d.textContent=s;e.appendChild(d);while(e.childNodes.length>800)e.removeChild(e.firstChild);e.scrollTop=e.scrollHeight}
+let tt;function toast(s){const t=$('toast');t.textContent=s;t.classList.add('show');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('show'),2200)}
+function stat(){$('stat').textContent=(simOn?'● Simulation':'Édition')+(port?' · USB connecté':'')+(BOARD?' · 🌐 réseau':'')+(liveOn?' · Debug live':'')+` · ${P.blocks.length} blocs`}
+let curFiles=null;
+function showCode(){const r=genC();const sel=$('codeFile');if(r.err){$('code').textContent='// '+r.err;return}curFiles=r.files;const keep=sel.value;
+  sel.innerHTML='';Object.keys(r.files).filter(n=>n!=='projet.json').forEach(n=>{const o=document.createElement('option');o.textContent=n;sel.appendChild(o)});sel.value=keep&&r.files[keep]?keep:'studio_app.c';$('code').textContent=r.files[sel.value]}
+function showTab(v){document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.v===v));document.querySelectorAll('.view').forEach(x=>x.classList.toggle('act',x.id===v));
+  if(v==='vCode')showCode();if(v==='vScreen')renderScreen();if(v==='vSD'){exRender();if((writer||netBase())&&!EX.items.length)exLoad('/',true)}if(v==='vAud'&&!AU.raf)AU.raf=requestAnimationFrame(auDraw);}
+document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>showTab(b.dataset.v));
+$('codeFile').onchange=()=>{if(curFiles)$('code').textContent=curFiles[$('codeFile').value]};
+$('bCopy').onclick=()=>{navigator.clipboard.writeText($('code').textContent);toast('Copié')};
+$('bSim').onclick=toggleSim;
+$('bConn').onclick=connect;
+$('bLive').onclick=()=>{liveOn=!liveOn;$('bLive').classList.toggle('on',liveOn);if(!port&&liveOn)toast('Connecte d\'abord la carte en USB');refreshVals();stat()};
+$('bZip').onclick=()=>{const r=genC();if(r.err){toast(r.err);return}download(makeZip(r.files),'stm32studio_export.zip');toast('Export téléchargé')};
+$('bSave').onclick=()=>download(new Blob([JSON.stringify(P,null,1)],{type:'application/json'}),'projet_stm32studio.json');
+$('bOpen').onclick=()=>$('fOpen').click();
+$('fOpen').onchange=e=>{const fl=e.target.files[0];if(!fl)return;fl.text().then(t=>{try{const o=JSON.parse(t);if(!o.blocks||!o.widgets)throw 0;if(simOn)toggleSim();P=o;P.blocks.forEach(b=>{if(!DEFS[b.type])throw 0});sel=null;init()}catch(x){toast('Fichier projet invalide')}});e.target.value=''};
+$('bNew').onclick=()=>{if(!confirmNew())return;if(simOn)toggleSim();newProject();sel=null;init()};
+function confirmNew(){return P.blocks.length===0||window.confirm('Effacer le projet courant ?')}
+$('bSend').onclick=()=>{serialSend($('cmd').value+'\n');$('cmd').value=''};
+$('cmd').onkeydown=e=>{if(e.key==='Enter')$('bSend').click()};
+$('bClr').onclick=()=>$('clog').innerHTML='';
+$('bUp').onclick=upload;
+document.querySelectorAll('#cin [data-c]').forEach(b=>b.onclick=()=>serialSend(b.dataset.c+'\n'));
+$('cyc').oninput=e=>{P.cycle=Math.max(1,+e.target.value||10)};
+addEventListener('resize',()=>{if($('vScreen').classList.contains('act'))renderScreen()});
+setInterval(()=>{try{localStorage.setItem('stm32studio_autosave',JSON.stringify(P))}catch(e){}},5000);
+function init(){$('cyc').value=P.cycle;renderPalette();applyView();renderBlocks();renderScreen();renderProps();stat()}
+boardDetect();
+(function boot(){let ok=false;try{const s=localStorage.getItem('stm32studio_autosave');if(s){const o=JSON.parse(s);if(o.blocks&&o.blocks.every(b=>DEFS[b.type])){P=o;ok=true}}}catch(e){}if(!ok)demo();init()})();
+</script>
+</body>
+</html>

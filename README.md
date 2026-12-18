@@ -61,6 +61,7 @@ OBD des applis voiture (0 CAN, 1 WiFi par l'Ethernet, 2 pont ESP8266).
 | `horloge` | heure (NTP par l'Ethernet, ou heure du PC envoyée par le studio : `@T <epoch>`), chronomètre avec tours, minuteur avec sonnerie |
 | `dessin` | dessin au doigt, 8 couleurs, 3 tailles, enregistrement BMP dans `0:/Dessins` |
 | `snake`, `morpion`, `briques` | jeux tactiles (le morpion joue contre la carte) |
+| `geo` | Cercle et triangles (firmware 4.9) : figure à gauche, formules à droite ; toucher une formule la colore en rouge sur la figure ; points rouges à glisser au doigt ; **Saisir** ouvre un clavier (rayon, diamètre, périmètre, aire, angle ; triangle par 3 côtés, 2 côtés et l'angle, ou 1 côté et 2 angles). Onglets Cercle et Triangle ; état dans `0:/geo.cfg`. Formules vérifiées contre la page HTML d'origine : `firmware/tools/geo_test` |
 
 ### Coprocesseur ESP32 (firmware 4.1)
 
@@ -124,7 +125,7 @@ Le firmware cherche le calculateur en CAN 500 puis 250 kbit/s (requêtes 0x7DF, 
 Le kilométrage total n'est pas une mesure OBD standard sur ce véhicule : le bloc *Compteur kilométrique* part de la
 valeur saisie, ajoute la distance calculée avec la vitesse et la sauvegarde à chaque km (`0:/odometre.txt`).
 
-## Matériel géré par le firmware 4.7
+## Matériel géré par le firmware 4.9
 
 | Fonction | Détail |
 |---|---|

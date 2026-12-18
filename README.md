@@ -8,15 +8,22 @@ studio/stm32studio-pc_v25.html   éditeur (Chrome ou Edge sur PC)
 firmware/                       firmware C HAL + LVGL v9 (compilé par GitHub Actions)
 ```
 
-## 1. Flasher le firmware (un seul fichier)
+## 1. Flasher le firmware (deux fichiers)
 
-1. Onglet **Actions** → dernier build vert → télécharger `stm32studio-fw` (ou la page **Releases**).
-2. Brancher la carte par l'USB du ST-Link (**CN14**) et copier `stm32studio-fw.bin` sur le lecteur `DIS_F746NG`.
+Depuis le firmware 4.9, le firmware est réparti : la flash interne (768 Ko) garde le démarrage, les pilotes,
+le réseau et l'interpréteur ; LVGL, les médias et le studio intégré s'exécutent depuis la flash QSPI.
 
-Tout le firmware (≈ 585 Ko) est dans la flash interne ; la flash QSPI ne sert qu'au disque **1:** (14 Mo).
+1. Onglet **Actions** → dernier build vert → télécharger `stm32studio-fw` (ou la page **Releases**) :
+   il contient `stm32studio-fw.bin` et `stm32studio-qspi.bin`, **du même build**.
+2. Copier `stm32studio-qspi.bin` à la racine de la **microSD** (ou d'une clé USB) de la carte.
+3. Brancher la carte par l'USB du ST-Link (**CN14**) et copier `stm32studio-fw.bin` sur le lecteur `DIS_F746NG`.
 
-> Option avancée : `make SPLIT=1` produit un firmware réparti (LVGL, médias et studio exécutés depuis la
-> flash QSPI, fichiers `stm32studio-fw.bin` + `stm32studio-qspi.bin`). Non validé sur carte.
+Au démarrage, la carte trouve `stm32studio-qspi*.bin` (le nom peut porter un numéro de version), l'installe dans
+les 2 derniers Mo de la flash QSPI (≈ 20 s, barre de progression à l'écran) puis redémarre. Le disque **1:**
+(14 Mo) n'est pas touché. Sans la partie QSPI, la carte démarre sans écran graphique : réseau, explorateur,
+page `http://IP/` pour envoyer le fichier, ou commande `@FW2 <fichier>`.
+
+> `make SPLIT=0` produit l'ancien firmware en un seul fichier, mais il ne contient plus toute l'appli `geo`.
 
 En cas de plantage au démarrage de l'interface, la carte redémarre en **mode sans échec** (réseau, explorateur,
 console) et affiche en jaune la cause et l'adresse du plantage.

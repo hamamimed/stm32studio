@@ -135,7 +135,7 @@
   * @brief This is the HAL system configuration section
   */     
 #define  VDD_VALUE                    3300U /*!< Value of VDD in mv */
-#define  TICK_INT_PRIORITY            0x0DU /*!< tick interrupt priority (STM32 Studio : au-dessus du son 14 et du décodage MP3 15) */
+#define  TICK_INT_PRIORITY            0x00U /*!< tick interrupt priority (STM32 Studio : la plus haute, pour que le détecteur de blocage voie aussi un blocage dans une interruption) */
 #define  USE_RTOS                     0U
 #define  ART_ACCELERATOR_ENABLE       1U /* To enable instruction cache and prefetch */
 

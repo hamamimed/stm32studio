@@ -196,3 +196,87 @@ double geo_circle_r(int field, double v)
 {
   return field == 1 ? v / 2 : field == 2 ? v / 2 / PI : field == 3 ? sqrt(v / PI) : v;
 }
+
+/* ---------------------------------------------------------------- Trigo (F.g, ex du HTML) */
+/* valeurs exactes pour les angles remarquables : cos, sin, tan avec leur signe, ou 0 */
+static int ex(double d, char o[3][16])
+{
+  d = fmod(fmod(d, 360) + 360, 360);
+  double q = d > 180 ? 360 - d : d, z = q > 90 ? 180 - q : q;
+  static const double ZS[5] = {0, 30, 45, 60, 90};
+  static const char *const VS[5][2] = {{"0", "1"}, {"1/2", "rac3/2"}, {"rac2/2", "rac2/2"}, {"rac3/2", "1/2"}, {"1", "0"}},
+                    *const TN[5] = {"0", "rac3/3", "1", "rac3", "non definie"};
+  int j = -1; for (int i = 0; i < 5; i++) if (z == ZS[i]) j = i;
+  if (j < 0) return 0;
+  int ns = d > 180, nc = q > 90;
+  const char *v[3] = {VS[j][1], VS[j][0], TN[j]}; int ng[3] = {nc, ns, ns != nc};
+  for (int i = 0; i < 3; i++) {
+    if (i == 2 && j == 4) ng[i] = 0;
+    snprintf(o[i], 16, "%s%s", ng[i] && strcmp(v[i], "0") ? "-" : "", v[i]);
+  }
+  return 1;
+}
+int geo_rows_g(double th, grow *R)
+{
+  double t = th / D, c = cos(t), s = sin(t); char x[3][16]; int e = ex(th, x); nb A, B; grow *w;
+  w = row(R + 0, "cos", "Cosinus", "cos theta = adjacent / hypotenuse");
+  snprintf(w->calc, sizeof w->calc, "abscisse de M%s%s", e ? " : " : "", e ? x[0] : ""); geo_n4(w->v, c);
+  w = row(R + 1, "sin", "Sinus", "sin theta = oppose / hypotenuse");
+  snprintf(w->calc, sizeof w->calc, "ordonnee de M%s%s", e ? " : " : "", e ? x[1] : ""); geo_n4(w->v, s);
+  w = row(R + 2, "tan", "Tangente", "tan theta = sin theta / cos theta");
+  if (fabs(c) < 1e-9) { strcpy(w->calc, "cos theta = 0, division impossible"); strcpy(w->v, "Non definie"); }
+  else { geo_n4(A, s); geo_n4(B, c); snprintf(w->calc, sizeof w->calc, "%s / %s%s%s", A, B, e ? " : " : "", e ? x[2] : ""); geo_n4(w->v, s / c); }
+  w = row(R + 3, "id", "Identite fondamentale", "cos^2 theta + sin^2 theta = 1");
+  geo_n4(A, c * c); geo_n4(B, s * s); snprintf(w->calc, sizeof w->calc, "%s + %s : Pythagore dans OHM", A, B); strcpy(w->v, "1");
+  w = row(R + 4, "rad", "Radians", "theta rad = theta\xC2\xB0 * pi / 180");
+  geo_n(A, th); snprintf(w->calc, sizeof w->calc, "%s * pi / 180", A); geo_n4(w->v, t); strcat(w->v, " rad");
+  return 5;
+}
+
+/* ---------------------------------------------------------------- Théorèmes (F.h, sp, sho, ok du HTML) */
+double geo_md(double x) { return fmod(fmod(x, 360) + 360, 360); }
+double geo_sho(double a, double b) { double s = geo_md(b - a); return s > 180 ? s - 360 : s; }
+void geo_sp(double a, double b, double c, double *s, double *w)
+{
+  double z = geo_md(b - a);
+  if (geo_md(c - a) < z) { *s = b; *w = 360 - z; } else { *s = a; *w = z; }
+}
+static double ia(double a, double b, double c) { double s, w; geo_sp(a, b, c, &s, &w); return w / 2; }
+int geo_th_np(int h) { static const int N[9] = {0, 3, 2, 5, 4, 1, 2, 3, 2}; return h >= 1 && h <= 8 ? N[h] : 0; }
+int geo_th_ok(int h, const double *q)
+{
+  if (h == 6) return q[1] >= 1.2 && q[1] <= 6;
+  int n = geo_th_np(h);
+  for (int i = 0; i < n; i++) for (int j = 0; j < i; j++) if (fabs(geo_sho(q[i], q[j])) < 10) return 0;
+  if (h == 2) return fabs(geo_sho(q[0] + 180, q[1])) >= 10;
+  if (h == 8) return fabs(geo_sho(q[0], q[1])) < 166;
+  if (h == 3) { double s0, w, s; geo_sp(q[0], q[1], q[2], &s0, &w);
+    for (int i = 3; i < 5; i++) { geo_sp(q[0], q[1], q[i], &s, &w); if (s != s0) return 0; } return 1; }
+  if (h == 4) { double a1 = geo_md(q[1] - q[0]), a2 = geo_md(q[2] - q[0]), a3 = geo_md(q[3] - q[0]); return a1 < a2 && a2 < a3; }
+  return 1;
+}
+int geo_rows_h(const geo_q Q, double r, grow *R)
+{
+  const double *q1 = Q[1], *x = Q[3], *y = Q[4], *q7 = Q[7], *q8 = Q[8]; double d = Q[6][1];
+  double w8 = ia(q8[0], q8[1], q8[0] + geo_sho(q8[0], q8[1]) / 2 + 180) / D;
+  nb A, B, C, E; grow *w;
+  double a1 = ia(q1[0], q1[1], q1[2]);
+  w = row(R + 0, "1", "1. Angle au centre", "AOB = 2 * ACB"); DG(A, 2 * a1); DG(B, a1);
+  snprintf(w->calc, sizeof w->calc, "%s = 2 * %s", A, B); strcpy(w->v, A);
+  w = row(R + 1, "2", "2. Angle dans un demi-cercle", "ACB = 90\xC2\xB0");
+  strcpy(w->calc, "180\xC2\xB0 / 2, car AB est un diametre"); strcpy(w->v, "90\xC2\xB0");
+  w = row(R + 2, "3", "3. Angles du meme segment", "ACB = ADB = AEB");
+  strcpy(w->calc, "ils interceptent le meme arc AB"); DG(w->v, ia(x[0], x[1], x[2]));
+  w = row(R + 3, "4", "4. Quadrilatere inscrit", "A + C = 180\xC2\xB0 et B + D = 180\xC2\xB0");
+  DG(A, ia(y[1], y[3], y[0])); DG(B, ia(y[1], y[3], y[2])); DG(C, ia(y[0], y[2], y[1])); DG(E, ia(y[0], y[2], y[3]));
+  snprintf(w->calc, sizeof w->calc, "%s + %s et %s + %s", A, B, C, E); strcpy(w->v, "180\xC2\xB0");
+  w = row(R + 4, "5", "5. Tangente et rayon", "OT _|_ tangente en T");
+  strcpy(w->calc, "quel que soit le point T"); strcpy(w->v, "90\xC2\xB0");
+  w = row(R + 5, "6", "6. Deux tangentes depuis un point", "PS = PT = rac(OP^2 - r^2)");
+  geo_n(A, d * r); geo_n(B, r); snprintf(w->calc, sizeof w->calc, "rac(%s^2 - %s^2), avec r = %s cm", A, B, B); CM(w->v, r * sqrt(d * d - 1));
+  w = row(R + 6, "7", "7. Angle tangente et corde", "angle (tangente, AB) = ACB");
+  DG(A, ia(q7[0], q7[1], q7[2])); snprintf(w->calc, sizeof w->calc, "%s = %s", A, A); strcpy(w->v, A);
+  w = row(R + 7, "8", "8. Perpendiculaire a une corde", "OM _|_ AB donc AM = MB = rac(r^2 - OM^2)");
+  geo_n(A, r); geo_n(B, r * cos(w8)); snprintf(w->calc, sizeof w->calc, "rac(%s^2 - %s^2), avec r = %s cm", A, B, A); CM(w->v, r * sin(w8));
+  return 8;
+}

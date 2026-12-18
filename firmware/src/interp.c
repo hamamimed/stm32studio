@@ -15,6 +15,8 @@
  *   @MP3 chemin / @VID chemin / @STOP   lecture d'un MP3 ou d'une vidéo .svid
  *   @LOAD chemin             charge et lance un programme enregistré (.stp) sans toucher à la flash interne
  *   @SHOT                    capture de l'écran affiché -> 0:/shot.bmp (480x272, 16 bits)
+ *   @TAP x y [ms] / @DRAG x0 y0 x1 y1 [ms]   toucher simulé (essais)
+ *   @PROG                    affiche le programme enregistré
  *   @F...                    explorateur microSD (voir sdfs.c)
  * Carte -> PC :
  *   @I ...  info   @OK ...  @ERR ...  @W ... avertissement
@@ -886,6 +888,18 @@ static void command(char *l)
   }
   if (!strncmp(l, "@P BEGIN", 8)) { running = 0; all_voices_off(); uploading = 1; up_overflow = 0; up_len = 0; up_sum = 0; say("@OK BEGIN", NULL); }
   else if (!strncmp(l, "@SHOT", 5)) shot();
+  else if (!strncmp(l, "@TAP ", 5) || !strncmp(l, "@DRAG ", 6)) {
+    long v[5] = {0, 0, 0, 0, 0}; char *s = l + (l[1] == 'T' ? 5 : 6); int n = 0, drag_ = l[1] == 'D';
+    while (n < 5) { char *e; long x = strtol(s, &e, 10); if (e == s) break; v[n++] = x; s = e; }
+    if (drag_ && n >= 4) port_touch_inject((int)v[0], (int)v[1], (int)v[2], (int)v[3], n > 4 ? (uint32_t)v[4] : 400u);
+    else if (!drag_ && n >= 2) port_touch_inject((int)v[0], (int)v[1], (int)v[0], (int)v[1], n > 2 ? (uint32_t)v[2] : 80u);
+    say("@OK toucher", NULL);
+  }
+  else if (!strncmp(l, "@PROG", 5)) {
+    uart_puts("@I programme enregistre :\r\n");
+    for (uint32_t i = 0; i < prog_len; i++) { char c[2] = {prog[i], 0}; if (c[0] == '\n') uart_puts("\r\n"); else uart_puts(c); }
+    uart_puts("@I fin du programme\r\n");
+  }
   else if (!strncmp(l, "@S", 2)) {
     char *e; int id = (int)strtol(l + 2, &e, 10); float v = strtof(e, NULL);
     int s = find_slot(id);

@@ -92,10 +92,26 @@ void HAL_LTDC_ReloadEventCallback(LTDC_HandleTypeDef *h)
 
 void LTDC_IRQHandler(void) { HAL_LTDC_IRQHandler(&hLtdcHandler); }
 
+/* toucher simulé depuis le PC (@TAP / @DRAG, essais) : glissement de (x0,y0) à (x1,y1) en ms millisecondes */
+static volatile struct { int x0, y0, x1, y1; uint32_t t0, ms; int on; } inj;
+void port_touch_inject(int x0, int y0, int x1, int y1, uint32_t ms)
+{
+  inj.on = 0; inj.x0 = x0; inj.y0 = y0; inj.x1 = x1; inj.y1 = y1; inj.ms = ms ? ms : 1; inj.t0 = HAL_GetTick(); inj.on = 1;
+}
 static void s_touch(lv_indev_t *i, lv_indev_data_t *data)
 {
   TS_StateTypeDef ts;
   (void)i;
+  if (inj.on) {
+    uint32_t t = HAL_GetTick() - inj.t0;
+    if (t <= inj.ms + 60u) {                       /* reste appuyé 60 ms au point d'arrivée */
+      uint32_t u = t > inj.ms ? inj.ms : t;
+      data->point.x = inj.x0 + (int32_t)((inj.x1 - inj.x0) * (int32_t)u / (int32_t)inj.ms);
+      data->point.y = inj.y0 + (int32_t)((inj.y1 - inj.y0) * (int32_t)u / (int32_t)inj.ms);
+      data->state = LV_INDEV_STATE_PRESSED; return;
+    }
+    inj.on = 0;
+  }
   BSP_TS_GetState(&ts);
   if (ts.touchDetected) {
     data->point.x = ts.touchX[0];

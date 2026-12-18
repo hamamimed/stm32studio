@@ -42,7 +42,8 @@ void wdg_start(void)
   while (IWDG->SR && HAL_GetTick() - t0 < 100u) {}
   IWDG->KR = 0xAAAAu;
 }
-void wdg_kick(void) { IWDG->KR = 0xAAAAu; }
+volatile uint32_t wdg_kick_t;                   /* dernier passage (détecteur de blocage, it.c) */
+void wdg_kick(void) { IWDG->KR = 0xAAAAu; wdg_kick_t = HAL_GetTick() | 1u; }
 
 static void hex8(char *d, uint32_t v) { for (int i = 0; i < 8; i++) { uint32_t k = (v >> (28 - 4 * i)) & 15u; d[i] = (char)(k < 10 ? '0' + k : 'A' + k - 10); } d[8] = 0; }
 static void status(const char *a, const char *b)
@@ -142,9 +143,9 @@ int fw2_init(void)
   uint32_t csr = RCC->CSR; RCC->CSR |= RCC_CSR_RMVF;
   int safe = 0; char why[96] = "";
   if (crash_rec.magic == CRASH_MAGIC) {
-    static const char *const K[] = {"HardFault", "MemManage", "BusFault", "UsageFault"};
+    static const char *const K[] = {"HardFault", "MemManage", "BusFault", "UsageFault", "Blocage"};
     char h[9];
-    strcpy(why, K[crash_rec.kind & 3u]); strcat(why, " PC="); hex8(h, crash_rec.pc); strcat(why, h);
+    strcpy(why, K[crash_rec.kind < 5u ? crash_rec.kind : 0u]); strcat(why, " PC="); hex8(h, crash_rec.pc); strcat(why, h);
     strcat(why, " LR="); hex8(h, crash_rec.lr); strcat(why, h); strcat(why, " CFSR="); hex8(h, crash_rec.cfsr); strcat(why, h);
     strcat(why, crash_rec.stage == 'U' ? " (init LVGL)" : crash_rec.stage == 'L' ? " (boucle)" : "");
     safe = (crash_rec.pc >= 0x90000000u || crash_rec.lr >= 0x90000000u || crash_rec.stage == 'U' || crash_rec.stage == 'L');

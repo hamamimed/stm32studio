@@ -47,6 +47,7 @@ int  qspi_map(void);
 void port_mpu(void);
 void port_mpu_qspi(int mapped);
 void port_ui_init(void);
+void port_touch_inject(int x0, int y0, int x1, int y1, uint32_t ms);   /* essais : toucher simulé */
 void uart_write(const void *data, uint32_t n);
 void uart_frame(char type, const void *data, uint32_t n);   /* 0x01 type lenLo lenHi data */
 uint32_t uart_tx_free(void);

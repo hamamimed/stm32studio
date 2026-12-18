@@ -24,6 +24,16 @@ int geo_rows_c(double r, int al, grow *R);            /* onglet Cercle : 9 ligne
 int geo_rows_t(const gpt P[3], grow *R);              /* onglet Triangle : 11 lignes */
 const char *geo_tri_kind(const gtri *T);              /* « equilateral », « isocele »… */
 
+int geo_rows_g(double th, grow *R);                  /* onglet Trigo : 5 lignes */
+/* onglet Théorèmes : q[h][..] = angles (degrés) des points du théorème h (1..8), r = rayon du cercle (cm) */
+typedef double geo_q[9][5];
+int geo_rows_h(const geo_q q, double r, grow *R);     /* 8 lignes, une par théorème */
+int geo_th_ok(int h, const double *q);                /* ok() du HTML : position permise ? */
+int geo_th_np(int h);                                 /* nombre de points du théorème h */
+double geo_md(double x);                              /* angle ramené dans [0, 360[ */
+double geo_sho(double a, double b);                   /* écart signé b - a dans ]-180, 180] */
+void geo_sp(double a, double b, double c, double *s, double *w);   /* arc AB qui ne contient pas C */
+
 /* saisie « Résoudre un triangle » : mode 0 = 3 côtés, 1 = b, c, A, 2 = c, A, B
  * v[] : a, b, c, A, B ; renvoie NULL ou le message d'erreur */
 const char *geo_solve(int mode, const double v[5], gpt P[3]);

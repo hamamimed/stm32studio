@@ -1,7 +1,19 @@
 /* Interruptions système */
 #include "main.h"
 
-void SysTick_Handler(void)   { HAL_IncTick(); }
+/* SysTick : base de temps, et détecteur de blocage. Si plus rien n'appelle wdg_kick() pendant 20 s,
+ * l'adresse du code bloqué est notée (comme un plantage) avant que le chien de garde ne redémarre la carte. */
+void fault_report(uint32_t *sf, uint32_t kind);
+extern volatile uint32_t wdg_kick_t;
+void systick_c(uint32_t *sf)
+{
+  HAL_IncTick();
+  if (wdg_kick_t && HAL_GetTick() - wdg_kick_t > 20000u) { wdg_kick_t = 0; fault_report(sf, 4); }
+}
+__attribute__((naked)) void SysTick_Handler(void)
+{
+  __asm volatile("tst lr, #4\n ite eq\n mrseq r0, msp\n mrsne r0, psp\n b systick_c\n");
+}
 void NMI_Handler(void)       {}
 
 /* ---------- fautes : message sur le port série puis LD1 clignote ---------- */
@@ -17,8 +29,8 @@ static void raw_hex(uint32_t v)
 }
 void fault_report(uint32_t *sf, uint32_t kind)
 {
-  static const char *const names[] = {"HardFault", "MemManage", "BusFault", "UsageFault"};
-  raw_puts("\r\n@ERR "); raw_puts(names[kind & 3u]);
+  static const char *const names[] = {"HardFault", "MemManage", "BusFault", "UsageFault", "Blocage"};
+  raw_puts("\r\n@ERR "); raw_puts(names[kind < 5u ? kind : 0u]);
   raw_puts(" PC="); raw_hex(sf[6]);
   raw_puts(" LR="); raw_hex(sf[5]);
   raw_puts(" CFSR="); raw_hex(SCB->CFSR);

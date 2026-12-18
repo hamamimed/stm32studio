@@ -10,9 +10,10 @@ OBJCOPY = arm-none-eabi-objcopy
 SIZE    = arm-none-eabi-size
 
 CPU   = -mcpu=cortex-m7 -mthumb -mfpu=fpv5-sp-d16 -mfloat-abi=hard
-# SPLIT=1 : firmware réparti (LVGL, médias et studio exécutés depuis la flash QSPI, 2 fichiers .bin)
-# par défaut : un seul fichier .bin, tout en flash interne
-SPLIT ?= 0
+# SPLIT=1 (par défaut depuis le firmware 4.9) : firmware réparti, LVGL, médias et studio exécutés depuis la flash QSPI,
+#   2 fichiers : stm32studio-fw.bin (flash interne) + stm32studio-qspi.bin (installé par la carte depuis la microSD)
+# SPLIT=0 : un seul fichier .bin, tout en flash interne (768 Ko : ne contient plus toute l'appli geo)
+SPLIT ?= 1
 DEFS  = -DSTM32F746xx -DUSE_HAL_DRIVER -DLV_CONF_INCLUDE_SIMPLE -DSTUDIO_FW -DFW_SPLIT=$(SPLIT) -DUSE_HAL_HCD_IN_NAK_AUTO_ACTIVATE_DISABLE=1
 LDS   = $(if $(filter 1,$(SPLIT)),src/STM32F746NGHx_SPLIT.ld,src/STM32F746NGHx_FLASH.ld)
 INC   = -Isrc -I$(D)/hal/Inc -I$(D)/cmsis_device/Include -I$(D)/cmsis_core/CMSIS/Core/Include \

@@ -39,6 +39,7 @@ jobs:
           name: stm32studio-fw
           path: |
             firmware/build/stm32studio-fw.bin
+            firmware/build/stm32studio-qspi.bin
             firmware/build/stm32studio-fw.hex
             firmware/build/stm32studio-fw.elf
 
@@ -48,5 +49,6 @@ jobs:
         with:
           files: |
             firmware/build/stm32studio-fw.bin
+            firmware/build/stm32studio-qspi.bin
             firmware/build/stm32studio-fw.hex
             studio/stm32studio-pc_v27.html

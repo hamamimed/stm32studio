@@ -1697,7 +1697,7 @@ function exampleMenu(){
   const apps=[['voiture','Voiture OBD','#ef6c00'],['chrono','0-100 km/h','#0277bd'],['conso','Conso','#00897b'],['trajets','Trajets','#f57c00'],['mp3','MP3','#8e24aa'],
     ['radio','Radio','#6a1b9a'],['video','Video','#5e35b1'],['photos','Photos','#1e88e5'],['dicta','Dictaphone','#c62828'],['horloge','Horloge','#0288d1'],
     ['calc','Calcul','#26a69a'],['oscillo','Oscillo','#ad1457'],['dessin','Dessin','#d81b60'],['snake','Snake','#43a047'],['morpion','Morpion','#3949ab'],
-    ['briques','Briques','#ef6c00'],['esp32','ESP32','#00838f'],['demo','Demo','#546e7a']];
+    ['briques','Briques','#ef6c00'],['esp32','ESP32','#00838f'],['demo','Demo','#546e7a'],['geo','Geometrie','#7cb342']];
   P.widgets=[{id:'titre',type:'label',x:10,y:6,w:456,h:26,text:'STM32 Studio - applications',color:'#ffffff',font:20}];
   apps.forEach(([k,t,c],i)=>{P.widgets.push({id:'b_'+k,type:'button',x:6+(i%5)*95,y:36+Math.floor(i/5)*59,w:89,h:54,text:t,color:c,font:14})});
   apps.forEach(([k],i)=>{const b=addBlock('HMI_BTN',20,40+i*90,{w:'b_'+k}),g=addBlock('GOTO_APP',240,40+i*90,{file:'1:/apps/'+k+'.stp'});P.wires.push({f:b.id,o:0,t:g.id,i:0})});

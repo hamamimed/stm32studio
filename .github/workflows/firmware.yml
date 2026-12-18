@@ -51,4 +51,4 @@ jobs:
             firmware/build/stm32studio-fw.bin
             firmware/build/stm32studio-qspi.bin
             firmware/build/stm32studio-fw.hex
-            studio/stm32studio-pc_v27.html
+            studio/stm32studio-pc_v28.html

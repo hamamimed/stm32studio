@@ -299,8 +299,9 @@ static void mp3_decode(void)
 #ifndef MEDIA_HOST
 void SPDIF_RX_IRQHandler(void) { mp3_decode(); }
 #endif
-/* demandé par le son (fin de chaque demi-tampon) et par la boucle */
-void media_kick(void)
+/* demandé par le son (fin de chaque demi-tampon) et par la boucle.
+ * Appelé par l'interruption du son : reste en flash interne (section .itext) même en firmware réparti. */
+__attribute__((section(".itext.media_kick"), noinline)) void media_kick(void)
 {
 #ifndef MEDIA_HOST
   if (mode == MD_MP3 && src != 1 && !paused) NVIC_SetPendingIRQ(DEC_IRQn);

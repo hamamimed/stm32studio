@@ -17,7 +17,8 @@
 #include "stm32746g_discovery_lcd.h"
 #include <string.h>
 
-const fw2_hdr_t fw2_expect __attribute__((section(".fw2exp"), used)) = { {'?', '?', '?', '?'}, 0, 0, 0 };
+/* pas « const » : sinon gcc remplace les lectures par « ???? » au lieu de lire l'en-tête écrit par fw2pack.py */
+fw2_hdr_t fw2_expect __attribute__((section(".fw2exp"), used)) = { {'?', '?', '?', '?'}, 0, 0, 0 };
 int ui_ok;
 crash_t crash_rec __attribute__((section(".noinit")));
 crash_prog_t crash_prog __attribute__((section(".noinit")));

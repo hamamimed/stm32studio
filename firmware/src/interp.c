@@ -14,6 +14,7 @@
  *   @AC 1|0 [gain]           capture micros vers le studio (trames binaires 'A')
  *   @MP3 chemin / @VID chemin / @STOP   lecture d'un MP3 ou d'une vidéo .svid
  *   @LOAD chemin             charge et lance un programme enregistré (.stp) sans toucher à la flash interne
+ *   @SHOT                    capture de l'écran affiché -> 0:/shot.bmp (480x272, 16 bits)
  *   @F...                    explorateur microSD (voir sdfs.c)
  * Carte -> PC :
  *   @I ...  info   @OK ...  @ERR ...  @W ... avertissement
@@ -825,6 +826,21 @@ static void info(void)
 
 static char fw2_path[100]; static uint32_t fw2_t0;
 
+/* @SHOT : copie l'image affichée (adresse lue dans le LTDC) dans 0:/shot.bmp */
+static void shot(void)
+{
+  static FIL f; UINT bw;
+  static const uint8_t hd[66] = { 'B', 'M', 0x42, 0xFC, 0x03, 0, 0, 0, 0, 0, 66, 0, 0, 0,      /* 66 + 480*272*2 octets */
+    40, 0, 0, 0, 0xE0, 0x01, 0, 0, 0xF0, 0xFE, 0xFF, 0xFF, 1, 0, 16, 0, 3, 0, 0, 0,             /* 480 x -272 (de haut en bas), 16 bits, champs de bits */
+    0, 0xFC, 0x03, 0, 0x13, 0x0B, 0, 0, 0x13, 0x0B, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0xF8, 0, 0, 0xE0, 0x07, 0, 0, 0x1F, 0, 0, 0 };                                         /* masques RGB565 */
+  const uint8_t *fb = (const uint8_t *)LTDC_Layer1->CFBAR;
+  if (!fs_ready("0:") || f_open(&f, "0:/shot.bmp", FA_WRITE | FA_CREATE_ALWAYS) != FR_OK) { say("@ERR capture : microSD", NULL); return; }
+  int ok = f_write(&f, hd, sizeof hd, &bw) == FR_OK && bw == sizeof hd && f_write(&f, fb, 480u * 272u * 2u, &bw) == FR_OK && bw == 480u * 272u * 2u;
+  ok = f_close(&f) == FR_OK && ok;
+  say(ok ? "@OK capture 0:/shot.bmp" : "@ERR capture : ecriture", NULL);
+}
+
 static void command(char *l)
 {
   if (uploading) {
@@ -869,6 +885,7 @@ static void command(char *l)
     return;
   }
   if (!strncmp(l, "@P BEGIN", 8)) { running = 0; all_voices_off(); uploading = 1; up_overflow = 0; up_len = 0; up_sum = 0; say("@OK BEGIN", NULL); }
+  else if (!strncmp(l, "@SHOT", 5)) shot();
   else if (!strncmp(l, "@S", 2)) {
     char *e; int id = (int)strtol(l + 2, &e, 10); float v = strtof(e, NULL);
     int s = find_slot(id);

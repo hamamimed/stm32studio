@@ -18,6 +18,8 @@ LDS   = $(if $(filter 1,$(SPLIT)),src/STM32F746NGHx_SPLIT.ld,src/STM32F746NGHx_F
 INC   = -Isrc -I$(D)/hal/Inc -I$(D)/cmsis_device/Include -I$(D)/cmsis_core/CMSIS/Core/Include \
         -I$(D)/Drivers/BSP/STM32746G-Discovery -I$(D)/lvgl -I$(D)/fatfs/src -I$(D)/lwip/src/include -I$(D)/lwip/system -I$(D)/Drivers/BSP/Components/lan8742 -I$(D)/minimp3 -I$(D)/usbhost/Core/Inc -I$(D)/usbhost/Class/MSC/Inc
 CFLAGS = $(CPU) $(DEFS) $(INC) -O2 -g -ffunction-sections -fdata-sections -Wall -std=gnu11 -MMD -MP
+# appli geo optimisée en taille : la flash interne est presque pleine
+$(BUILD)/src/geo.o $(BUILD)/src/geo_calc.o: CFLAGS += -Os
 LDFLAGS = $(CPU) -T$(LDS) -Wl,--gc-sections -Wl,-Map=$(BUILD)/$(TARGET).map \
           -specs=nano.specs -specs=nosys.specs -Wl,--print-memory-usage -lm
 

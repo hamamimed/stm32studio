@@ -6,7 +6,7 @@
 #include <stdint.h>
 
 #define FW_NAME    "STM32Studio-FW"
-#define FW_VERSION "4.7"
+#define FW_VERSION "4.9"
 
 void Error_Handler(void);
 

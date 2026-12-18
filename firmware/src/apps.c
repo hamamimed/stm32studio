@@ -9,6 +9,7 @@
 #include "lvgl.h"
 #include "ff.h"
 #include "tjpgd.h"
+#include "geo.h"
 #include <string.h>
 #include <strings.h>
 #include <stdio.h>
@@ -860,6 +861,9 @@ static void esp32_poll(void)
   }
 }
 
+/* ================================================================ GEO (Cercle et triangles, geo.c) */
+static void geo_app_create(void) { geo_create(root, AW, AH, CBUF); }
+
 /* ================================================================ cadre */
 typedef struct { const char *name; void (*create)(void); void (*poll)(void); } app_t;
 static const app_t APPS[] = {
@@ -867,7 +871,7 @@ static const app_t APPS[] = {
   {"photos", photos_create, photos_poll}, {"dicta", dicta_create, dicta_poll}, {"radio", radio_create, radio_poll},
   {"horloge", horloge_create, horloge_poll}, {"dessin", dessin_create, NULL},
   {"snake", snake_create, snake_poll}, {"morpion", morpion_create, NULL}, {"briques", briques_create, briques_poll},
-  {"esp32", esp32_create, esp32_poll},
+  {"esp32", esp32_create, esp32_poll}, {"geo", geo_app_create, geo_poll},
 };
 
 lv_obj_t *app_create(lv_obj_t *scr, int x, int y, int w, int h, const char *name, uint32_t col, int param)
@@ -890,6 +894,7 @@ lv_obj_t *app_create(lv_obj_t *scr, int x, int y, int w, int h, const char *name
 void app_reset(void)
 {
   if (app == 4 && DI.rec) di_do_toggle();                    /* dictaphone : termine le fichier */
+  if (app >= 0 && APPS[app].create == geo_app_create) geo_leave();   /* geo : sauvegarde 0:/geo.cfg */
   app = -1; root = cv = NULL;
 }
 

@@ -1,0 +1,33 @@
+/* STM32 Studio — appli « geo » (Cercle et triangles) : formules, sans LVGL.
+ * Copie fidèle des formules de Cercle_et_triangles.html (même résultats à 2 décimales),
+ * compilable aussi sur PC pour les essais (tools/geo_test). */
+#ifndef GEO_CALC_H
+#define GEO_CALC_H
+#include <stddef.h>
+
+#define GEO_PI 3.14159265358979323846
+#define GEO_D  (180.0 / GEO_PI)
+
+/* nombres affichés comme le HTML (fr-FR, virgule, espace des milliers) */
+void geo_n(char *o, double x);      /* 2 décimales, 2 chiffres significatifs sous 0,1 */
+void geo_n4(char *o, double x);     /* 4 décimales (trigo, courbes) */
+void geo_fix(char *o, double x, int p);   /* « 12.345678 » pour le fichier de config */
+
+typedef struct { double x, y; } gpt;
+typedef struct { double a, b, c, A, B, C, s, p, R, r; gpt U, I, G, O; } gtri;
+void geo_tri(const gpt P[3], gtri *T);
+
+/* une ligne de la liste des formules */
+typedef struct { const char *id, *nom; char f[64], calc[200], v[40]; } grow;
+#define GEO_ROWS 12
+int geo_rows_c(double r, int al, grow *R);            /* onglet Cercle : 9 lignes */
+int geo_rows_t(const gpt P[3], grow *R);              /* onglet Triangle : 11 lignes */
+const char *geo_tri_kind(const gtri *T);              /* « equilateral », « isocele »… */
+
+/* saisie « Résoudre un triangle » : mode 0 = 3 côtés, 1 = b, c, A, 2 = c, A, B
+ * v[] : a, b, c, A, B ; renvoie NULL ou le message d'erreur */
+const char *geo_solve(int mode, const double v[5], gpt P[3]);
+/* saisie du cercle : champ 0 rayon, 1 diamètre, 2 périmètre, 3 aire -> rayon */
+double geo_circle_r(int field, double v);
+
+#endif

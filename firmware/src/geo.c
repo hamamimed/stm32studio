@@ -89,12 +89,17 @@ static int dirty; static uint32_t t_dirty, t_list;
 /* gros tableaux dans le tas LVGL (SDRAM) : la RAM interne est pleine à 96 % */
 typedef struct { gsim M; int ok, nl, np, fset; double l[40], acc, sp, ix, f, u; struct { float u; uint8_t w[2]; int i, h; } p[16]; gprob key; } gbs;   /* simulation (BS du HTML) */
 static struct gw { grow rows[GEO_ROWS]; char txb[80][40]; float px[320], py[320], xs[320]; gpt rg[310]; char io[4096], thb[400], ex[4096], tr[640], gpb[GP_BUFSZ]; double pxy[200]; gbs bs; char nlab[5][48]; } *G;
+_Static_assert(sizeof(struct gw) <= 0x18000, "G depasse 96 Ko");
 #define ROWS (G->rows)
 static int nrows, list_tab = -1, list_n;
 
 /* ---------------------------------------------------------------- Courbes et Intégrale : expressions lues
  * zone de calcul de geo_sym (256 Ko de SDRAM) : en bas les courbes et l'intégrale lues, au-dessus les calculs */
 #define ARENA (256 * 1024)
+/* G et l'arène vivent à des adresses fixes en SDRAM (libre de 0xC0786000 à la fin), et non dans le tas LVGL :
+ * une écriture tardive dans une zone de geo ne peut plus abîmer un objet LVGL. */
+#define GEO_G  ((struct gw *)0xC0788000u)            /* 96 Ko au plus */
+#define GEO_ZA ((void *)0xC07A0000u)                 /* ARENA : 256 Ko, jusqu'à 0xC07E0000 */
 static void *ZA; static gcur CL[3]; static int nCL; static gint GI; static int gi_ok, sym_ver, cal_ver = -1; static double cal_a, cal_b;
 static const int CCOL[3] = {K_BLUE, K_GRN, K_VIO};
 static int blank(const char *s) { for (; *s; s++) if (*s != ' ') return 0; return 1; }
@@ -1508,6 +1513,7 @@ static void nudge(int x, int y)
 static void cv_ev(lv_event_t *e)
 {
   lv_event_code_t c = lv_event_get_code(e); lv_point_t p; lv_area_t a;
+  if (!cv || !G || (c != LV_EVENT_PRESSED && c != LV_EVENT_PRESSING && c != LV_EVENT_RELEASED && c != LV_EVENT_PRESS_LOST && c != LV_EVENT_CLICKED)) return;
   lv_indev_get_point(lv_indev_active(), &p); lv_obj_get_coords(cv, &a);
   int x = p.x - a.x1, y = p.y - a.y1;
   if (S.t == 'f') {                                  /* Courbes : glisser M, glisser le fond, toucher pour placer M */
@@ -2456,12 +2462,7 @@ double geo_value(int n, int *count)
 void geo_create(lv_obj_t *r, int w, int h, uint16_t *canvas_buf)
 {
   root = r; AW = w; AH = h; buf = canvas_buf; pop = NULL; drag.on = 0; dirty = 0; list_tab = -1; nrows = 0; anim.on = 0; anim.dir = 1;
-  G = lv_malloc(sizeof *G); ZA = lv_malloc(ARENA);
-  if (!G || !ZA) {
-    if (G) { lv_free(G); G = NULL; }
-    if (ZA) { lv_free(ZA); ZA = NULL; }
-    lv_obj_t *l = lv_label_create(root); lv_label_set_text(l, "geo : memoire insuffisante"); return;
-  }
+  G = GEO_G; ZA = GEO_ZA;                          /* zones fixes en SDRAM, hors du tas LVGL */
   memset(G, 0, sizeof *G); gp_bufs(G->gpb); aon = 0; cal_ver = -1; list_n = 0; NT = -1; rs ^= HAL_GetTick() * 2654435761u; if (!rs) rs = 1;
   cfg_load();
   tcfg = S.t; if (fixt) S.t = fixt;
@@ -2510,7 +2511,6 @@ void geo_leave(void)
   if (pop && lv_obj_get_parent(pop) == lv_layer_top()) lv_obj_delete(pop);   /* saisie en plein écran d'un élément */
   fixt = 0;
   root = cv = list = say = tools = dd = pop = animb = NULL; memset(ptb, 0, sizeof ptb); nhp = 0; nrows = 0;
-  if (G) { lv_free(G); G = NULL; }
-  if (ZA) { lv_free(ZA); ZA = NULL; }
+  G = NULL; ZA = NULL;
   nCL = 0; gi_ok = 0; aon = 0;
 }

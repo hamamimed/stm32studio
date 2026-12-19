@@ -35,6 +35,13 @@ void fault_report(uint32_t *sf, uint32_t kind)
   raw_puts(" LR="); raw_hex(sf[5]);
   raw_puts(" CFSR="); raw_hex(SCB->CFSR);
   raw_puts(" ADDR="); raw_hex(SCB->BFAR);
+  raw_puts("\r\n@ERR R0-R3,R12="); for (int i = 0; i < 5; i++) { raw_puts(" "); raw_hex(sf[i]); }
+  raw_puts("\r\n@ERR pile :");                     /* adresses de retour probables (code en flash interne ou QSPI) */
+  int n = 0;
+  for (uint32_t *p = sf + 8; p < (uint32_t *)0x20050000u && n < 24; p++) {
+    uint32_t v = *p;
+    if ((v & 1u) && ((v >= 0x08000000u && v < 0x08100000u) || (v >= 0x90000000u && v < 0x91000000u))) { raw_puts(" "); raw_hex(v); n++; }
+  }
   raw_puts("\r\n");
   /* trace conservée en RAM : au redémarrage, fw2_init passe en mode sans échec et l'affiche */
   if (crash_rec.magic == CRASH_MAGIC && crash_rec.count >= 3) Error_Handler();   /* boucle : on s'arrête là */

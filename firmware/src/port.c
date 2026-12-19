@@ -148,9 +148,24 @@ void port_video_end(void)
   if (disp) { lv_display_flush_ready(disp); lv_obj_invalidate(lv_screen_active()); }   /* LVGL redessine tout */
 }
 
+/* SDRAM : le pilote ST (BSP) la règle pour 100 MHz, or le cœur à 216 MHz la cadence à 108 MHz.
+ * MT48LC4M32B2-6A à 108 MHz (9,26 ns) : CAS 2 n'est garanti que jusqu'à 100 MHz -> CAS 3,
+ * tRAS ≥ 42 ns -> 5 cycles (au lieu de 4), tXSR ≥ 70 ns -> 8 cycles (au lieu de 7).
+ * Avec les valeurs d'origine, des bits du tas LVGL changeaient sous forte charge (animation Piston). */
+static void sdram_108mhz(void)
+{
+  while (FMC_Bank5_6->SDSR & FMC_SDSR_BUSY) {}
+  FMC_Bank5_6->SDCR[0] = (FMC_Bank5_6->SDCR[0] & ~FMC_SDCR1_CAS) | FMC_SDCR1_CAS_0 | FMC_SDCR1_CAS_1;
+  FMC_Bank5_6->SDTR[0] = (FMC_Bank5_6->SDTR[0] & ~(FMC_SDTR1_TXSR | FMC_SDTR1_TRAS)) | (7u << FMC_SDTR1_TXSR_Pos) | (4u << FMC_SDTR1_TRAS_Pos);
+  /* registre de mode de la puce : rafale 1, séquentielle, CAS 3, écriture simple */
+  FMC_Bank5_6->SDCMR = (4u << FMC_SDCMR_MODE_Pos) | FMC_SDCMR_CTB1 | (0x230u << FMC_SDCMR_MRD_Pos);
+  while (FMC_Bank5_6->SDSR & FMC_SDSR_BUSY) {}
+}
+
 void port_init(void)
 {
   BSP_LCD_Init();                              /* initialise aussi la SDRAM */
+  sdram_108mhz();
   uart_net_ready();
   for (uint32_t i = 0; i < FB_SIZE / 2u; i++) {   /* deux tampons à noir */
     ((volatile uint32_t *)FB0)[i] = 0;

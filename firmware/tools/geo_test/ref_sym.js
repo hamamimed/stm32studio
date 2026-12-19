@@ -22,17 +22,18 @@ try { vm.runInNewContext(js, ctx); } catch (e) { if (!ctx.__T) throw e; }
 const X = ctx.__T;
 
 // même transcription que geo_tr() du firmware
-const SUPM = { '⁰': '0', '¹': '1', '²': '2', '³': '3', '⁴': '4', '⁵': '5', '⁶': '6', '⁷': '7', '⁸': '8', '⁹': '9', '⁺': '+', '⁻': '-', 'ⁿ': 'n', 'ᵘ': 'u', 'ᵛ': 'v' };
+const SUPM = { '⁰': '0', '¹': '1', '²': '2', '³': '3', '⁴': '4', '⁵': '5', '⁶': '6', '⁷': '7', '⁸': '8', '⁹': '9', '⁺': '+', '⁻': '-', 'ⁿ': 'n', 'ᵘ': 'u', 'ᵛ': 'v', 'ᵏ': 'k', 'ᵗ': 't', 'ᴸ': 'L' };
 const TRM = { '\u00a0': ' ', '\u202f': ' ', '\u2009': ' ', '−': '-', '–': '-', '—': '-', '·': '.', 'µ': 'u', '½': '1/2', '±': '+/-', '«': '"', '»': '"',
   'α': 'alpha', 'θ': 'theta', 'φ': 'phi', 'η': 'eta', 'ρ': 'rho', 'λ': 'lambda', 'Δ': 'Delta', 'Σ': 'Somme', '√': 'rac', '∛': 'rac3', '⊥': '_|_', 'ₐ': 'a',
   'ᵢ': 'i', '₊': '+', '₋': '-', 'ᵉ': 'e', '≈': '~', '≥': '>=', '≤': '<=', '≠': '!=', '→': '->', '⇒': '=>', '↗': '/', '↘': '\\', '′': "'", '∞': 'inf',
-  'ℝ': 'R', '∅': 'vide', '‖': '||', '…': '...', '∫': 'int', 'Œ': 'OE', 'œ': 'oe', '×': '*', '÷': '/' };
+  'ℝ': 'R', '∅': 'vide', '‖': '||', '…': '...', '∫': 'int', 'Œ': 'OE', 'œ': 'oe', '×': '*', '÷': '/', 'μ': 'mu', 'σ': 'sigma', 'Φ': 'Phi', 'Ω': 'Ohm', 'Ā': 'nonA', '∩': ' et ', '•': '*', '←': '<-' };
 for (let i = 0; i < 10; i++) TRM[String.fromCharCode(0x2080 + i)] = String(i);
 const tr = s => { const A = [...String(s)]; let o = '';
   for (let i = 0; i < A.length; i++) { const c = A[i];
     if (c.charCodeAt(0) < 128 || c == '°') { o += c; continue; }
     if (SUPM[c]) { let run = '', j = i, n = 0; while (j < A.length && SUPM[A[j]]) { run += SUPM[A[j]]; j++; n++; }
       o += n == 1 && c == '²' && o.endsWith('cm') ? '2' : run.length == 1 || /^\d+$/.test(run) ? '^' + run : '^(' + run + ')'; i = j - 1; continue; }
+    if (c == '\u0304' && o) { o = o.slice(0, -1) + 'non' + o.slice(-1); continue; }
     if (c == 'π') { o += 'pi' + (/[a-z]/.test(A[i + 1] || '') ? '*' : ''); continue; }
     if (TRM[c] !== undefined) { o += TRM[c]; continue; }
     const d = c.normalize('NFD')[0]; o += d.charCodeAt(0) < 128 ? d : '?'; }

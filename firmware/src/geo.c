@@ -1,6 +1,6 @@
 /* STM32 Studio — appli « geo » : Cercle et triangles (portage de Cercle_et_triangles.html)
  * Onglets Cercle, Triangle, Trigo, Théorèmes, Courbes et Intégrale (calcul symbolique : geo_sym.c),
- * Piston et Électricité (geo_phy.c).
+ * Piston et Électricité (geo_phy.c), Forces et Probabilités (geo_fp.c).
  * Figure à gauche (toile LVGL), formules à droite ; toucher une formule la colore en rouge
  * sur la figure ; les points rouges se glissent au doigt (glissement relatif, comme le HTML).
  * Formules et nombres : geo_calc.c. État sauvegardé dans 0:/geo.cfg. */
@@ -11,6 +11,7 @@
 #include "geo_calc.h"
 #include "geo_sym.h"
 #include "geo_phy.h"
+#include "geo_fp.h"
 #include <math.h>
 #include <string.h>
 #include <stdio.h>
@@ -29,9 +30,9 @@ static const uint32_t COL[] = {0xEEF1F6, 0xA9B2C0, 0x7FBCF2, 0xFF7B80, 0x6FD08F,
 #define OPA(f) ((lv_opa_t)((f) * 255 + .5f))
 
 /* ---------------------------------------------------------------- état (S du HTML) */
-#define TABS "ctghfipe"
-#define NTAB 8
-static const char *const TABN = "Cercle\nTriangle\nTrigo\nTheoremes\nCourbes\nIntegrale\nPiston\nElectricite";
+#define TABS "ctghfipenb"
+#define NTAB 10
+static const char *const TABN = "Cercle\nTriangle\nTrigo\nTheoremes\nCourbes\nIntegrale\nPiston\nElectricite\nForces\nProbabilites";
 static struct {
   char t;                            /* onglet : 'c' cercle, 't' triangle, 'g' trigo, 'h' théorèmes */
   double r; int al;                  /* cercle */
@@ -44,14 +45,17 @@ static struct {
   struct { char f[64], as[24], bs[24]; double a, b; int n; } I;      /* intégrale (S.I du HTML) */
   gpis Y;                            /* piston (S.Y du HTML) */
   gelec E;                           /* électricité (S.E du HTML) */
+  gfor N;                            /* forces (S.N du HTML) */
+  gprob B;                           /* probabilités (S.B du HTML) */
 } S;
-static const char *const HL0[NTAB] = {"secteur", "aire", "sin", "1", "val", "int", "push", "sect"};
+static const char *const HL0[NTAB] = {"secteur", "aire", "sin", "1", "val", "int", "push", "sect", "pds", "evt"};
 static int ti(void) { return (int)(strchr(TABS, S.t) - TABS); }
 static const char *hl(void) { return S.hl[ti()]; }
 static int thn(void) { int h = atoi(S.hl[3]); return h >= 1 && h <= 8 ? h : 1; }     /* théorème affiché */
 static const char *const THP[9] = {"", "ABC", "AC", "ABCDE", "ABCD", "T", "P", "ABC", "AB"};  /* noms des points */
 static const int TH4[9] = {0, 2, 1, 3, 2, 0, 0, 2, 1};      /* point animé et choisi au départ (TH[h][4]) */
-static const char *pnames(void) { return S.t == 'c' ? "AB" : S.t == 't' ? "ABC" : S.t == 'g' || S.t == 'f' ? "M" : S.t == 'i' ? "ab" : S.t == 'p' ? "PDdC" : S.t == 'e' ? "PL" : THP[thn()]; }
+static int npar(void) { int kp[5]; return S.t == 'n' ? gn_par(S.N.sc, kp) : gb_par(S.B.sc, kp); }
+static const char *pnames(void) { return S.t == 'n' || S.t == 'b' ? "abcd" + 4 - npar() : S.t == 'c' ? "AB" : S.t == 't' ? "ABC" : S.t == 'g' || S.t == 'f' ? "M" : S.t == 'i' ? "ab" : S.t == 'p' ? "PDdC" : S.t == 'e' ? "PL" : THP[thn()]; }
 static int *selp(void) { return S.t == 'h' ? &S.slh[thn()] : &S.sl[ti()]; }
 static int sel(void) { int n = (int)strlen(pnames()), v = *selp(); return v < 0 ? 0 : v >= n ? n - 1 : v; }
 
@@ -68,6 +72,8 @@ static void defaults(void)
   strcpy(S.I.f, "x^2"); strcpy(S.I.as, "0"); strcpy(S.I.bs, "2"); S.I.b = 2; S.I.n = 8; S.sl[5] = 1;
   { gpis y = {100, 50, 28, 300, 90, 10, .45, 1, 0, 250}; S.Y = y; }
   { gelec y = {GE_AS, 3, 400, 7.5, 1, 90.4, .84, 30, 0, 0, 0, 30, 1, 5, GE_DIR, 2, 3, .95, 50, 50, 1, 2.1, 5}; S.E = y; }
+  { gfor y = {GN_CHU, 9.81, 0, {20, 10, 30, .2, 5, 40, 20, 0, 3.844e8, 5.972e24, 7.342e22, 90, 80, 1200, 4}}; S.N = y; }
+  { gprob y = {GB_DES, 0, 0, 0, 0, 1, {2, 7, 10, .5, 5, 5, 7, 3, 2, .01, .95, .05, 170, 8, 165, 180, 5, 2, 4, 3, .2}}; S.B = y; }
 }
 
 /* ---------------------------------------------------------------- objets */
@@ -80,7 +86,8 @@ static gpt HP[5]; static int nhp;
 static struct { int on, i, go, m; lv_coord_t x, y; float hx, hy; double gx, gox, goy, v; } drag;
 static int dirty; static uint32_t t_dirty, t_list;
 /* gros tableaux dans le tas LVGL (SDRAM) : la RAM interne est pleine à 96 % */
-static struct gw { grow rows[GEO_ROWS]; char txb[80][40]; float px[320], py[320], xs[320]; gpt rg[310]; char io[3072], thb[400], ex[4096], tr[640], gpb[GP_BUFSZ]; } *G;
+typedef struct { gsim M; int ok, nl, np, fset; double l[40], acc, sp, ix, f, u; struct { float u; uint8_t w[2]; int i, h; } p[16]; gprob key; } gbs;   /* simulation (BS du HTML) */
+static struct gw { grow rows[GEO_ROWS]; char txb[80][40]; float px[320], py[320], xs[320]; gpt rg[310]; char io[4096], thb[400], ex[4096], tr[640], gpb[GP_BUFSZ]; double pxy[200]; gbs bs; char nlab[5][48]; } *G;
 #define ROWS (G->rows)
 static int nrows, list_tab = -1, list_n;
 
@@ -127,7 +134,7 @@ static void fitI(void);
 static void fit(void)
 {
   double x0, x1, y0, y1;
-  if (S.t == 'p' || S.t == 'e') { k = ky = 1; ox = W / 2.0; oy = H / 2.0; step = 1; return; }
+  if (strchr("penb", S.t)) { k = ky = 1; ox = W / 2.0; oy = H / 2.0; step = 1; return; }
   if (S.t == 'f') { ox = S.C.ox; oy = S.C.oy; k = W / 2.0 / S.C.hx; ky = H / 2.0 / S.C.hy; return; }
   if (S.t == 'i') { fitI(); return; }
   if (S.t == 'c') { x0 = y0 = -S.r; x1 = y1 = S.r; }
@@ -659,7 +666,7 @@ static int dr_i(void)
 static double jround(double v);
 /* ---------------------------------------------------------------- Piston et Électricité : figures en pixels
  * (k = 1, comme le HTML : les coordonnées du SVG sont celles de la toile ; tout est tracé en passe 1, dans l'ordre) */
-static int pix(void) { return S.t == 'p' || S.t == 'e'; }
+static int pix(void) { return S.t == 'p' || S.t == 'e' || S.t == 'n' || S.t == 'b'; }
 static int lw_(float w) { return w < 1.5f ? 1 : (int)lroundf(w * .85f); }
 static void Lp(double a, double b, double c, double d, int col, float w) { if (pass == 1) seg((float)a, (float)b, (float)c, (float)d, col, lw_(w)); }
 static void Ld(double a, double b, double c, double d, int col, float w)   /* pointillés 7 5 */
@@ -886,7 +893,378 @@ static void nudE(int i, int x)
   } else y->L = dmax(1, dmin(2000, y->L + x));
 }
 
-static int dr(void) { return S.t == 'p' ? dr_p() : S.t == 'e' ? dr_e() : S.t == 'c' ? dr_c() : S.t == 't' ? dr_t() : S.t == 'g' ? dr_g() : S.t == 'f' ? dr_f() : S.t == 'i' ? dr_i() : dr_h(); }
+
+/* ---------------------------------------------------------------- Forces et Probabilités : figures en pixels (DR.n, DR.b)
+ * aplats en passe 0 (fill_poly), le reste en passe 1, dans l'ordre du HTML */
+static void Quad(double x0, double y0, double x1, double y1, double x2, double y2, double x3, double y3, int c)
+{
+  Tri(x0, y0, x1, y1, x2, y2, c); Tri(x0, y0, x2, y2, x3, y3, c);
+}
+static void Apx(double x, double y, double r, int a0, int a1, int c, float w)   /* arc en degrés écran (sens horaire) */
+{
+  if (pass != 1 || r < 1) return;
+  lv_draw_arc_dsc_t d; lv_draw_arc_dsc_init(&d); d.color = lv_color_hex(COL[c]); d.width = lw_(w);
+  d.center.x = (int32_t)lround(x); d.center.y = (int32_t)lround(y); d.radius = (uint16_t)lround(r); d.start_angle = a0; d.end_angle = a1;
+  lv_draw_arc(&layer, &d);
+}
+static void Cpx(double x, double y, double r, int fc, float fo, int sc, float sw)  /* disque plein et/ou cerclé */
+{
+  if (pass != 1 || r <= 0) return;
+  disc_px((float)x, (float)y, (int)lround(r), fc < 0 ? K_BG : fc, sc < 0 ? 0 : lw_(sw), sc < 0 ? K_BG : sc, fc < 0 ? LV_OPA_TRANSP : OPA(fo));
+}
+static void Fpoly(const double *xy, int n, int c, float opa)    /* aplat (passe 0), points en pixels */
+{
+  if (pass != 0) return;
+  gpt *P = G->rg; if (n > 300) n = 300;
+  for (int i = 0; i < n; i++) P[i] = pt(xy[2 * i], H - xy[2 * i + 1]);
+  fill_poly(P, n, c, opa);
+}
+/* vecteur V() de DR.n : trait, pointe, nom au bout */
+static void Vec(double x, double y, double dx, double dy, int c, const char *s, int hot, int da)
+{
+  double l = hypot(dx, dy); if (l < 3) return;
+  double u = dx / l, v = dy / l, w = hot ? 5 : 3, e = w * 2.4, ex = x + dx, ey = y + dy, bx = ex - u * e, by = ey - v * e;
+  if (da) Ld(x, y, bx, by, c, (float)w); else Lp(x, y, bx, by, c, (float)w);
+  Tri(ex, ey, bx - v * e * .6, by + u * e * .6, bx + v * e * .6, by - u * e * .6, c);
+  if (s && *s) Tx(ex + u * 13 + (fabs(u) < .3 ? 12 : 0), ey + v * 12, s, c, 15, 1);
+}
+static void Ldot(double x0, double y0, double x1, double y1, int c, float w, double on_, double off) /* pointillés au pas voulu */
+{
+  if (pass != 1) return;
+  double L = hypot(x1 - x0, y1 - y0); if (L < 1) return;
+  for (double s = 0; s < L; s += on_ + off) { double e = s + on_ > L ? L : s + on_; seg((float)(x0 + (x1 - x0) * s / L), (float)(y0 + (y1 - y0) * s / L), (float)(x0 + (x1 - x0) * e / L), (float)(y0 + (y1 - y0) * e / L), c, lw_(w)); }
+}
+static void Bar(double x, double y, int c)           /* barre au-dessus d'une lettre (Ā, B̄) */
+{
+  Lp(x - 5, y - 10, x + 5, y - 10, c, 1.5f);
+}
+
+/* ---- Forces */
+static double NT = -1;                               /* temps de l'animation (null : -1) */
+static int dr_n(void)
+{
+  gfor *y = &S.N; gphy R; geo_phy_n(y, &R); int lo = H < 240, kp[5], np_ = gn_par(y->sc, kp), k_ = kp[sel() < np_ ? sel() : 0];
+  const gnp *P = &GN_P[k_]; double yl = H - (lo ? 20 : 22), yb = H - (lo ? 52 : 62), lx = 40 + (W - 80) * gn_fr(k_, y->v[k_]);
+  char s[96];
+  Lp(40, yl, W - 40, yl, K_GRID, 9); Lp(40, yl, lx, yl, K_RED, 9);
+  { const char *v = gp_sci(y->v[k_]); snprintf(s, sizeof s, "%s = %s%s%s", P->sh, v, strcmp(P->u, "°") ? " " : "", P->u); }
+  Tx(W / 2.0, yl - (lo ? 12 : 25), s, K_RED, 16, 1);     /* HTML : sol à H - 40, nom à yl - 16 ; ici sol plus haut, le nom ne le chevauche plus */
+  int run_ = NT >= 0; double T = R.T, tt = run_ ? dmin(NT, T) : 0, g = R.g;
+  if (y->sc == GN_CHU) {
+    double x = W * .42, r = 9 + dmin(9, 2 * log10(1 + y->v[NK_M])), y0 = 22 + r, y1 = yb - r, u = (tt / T) * (tt / T), yy = y0 + (y1 - y0) * u, v = g * tt;
+    Lp(0, yb, W, yb, K_INK, 3); for (int i = 0; i < W; i += 16) Lp(i, yb + 9, i + 9, yb + 1, K_DIM, 1.2f);
+    Lp(46, y0, 46, y1, K_DIM, 1.5f); Lp(40, y0, 52, y0, K_DIM, 1.5f); Lp(40, y1, 52, y1, K_DIM, 1.5f);
+    snprintf(s, sizeof s, "h = %s m", gp_sci(y->v[NK_H])); Tx(46, (y0 + y1) / 2, s, K_INK, 14, 1);
+    for (int i = 1; i <= 6; i++) if (!run_ || i / 6.0 * T <= tt) Cpx(x, y0 + (y1 - y0) * (i / 6.0) * (i / 6.0), r, K_BLUE, .16f, -1, 0);
+    Cpx(x, yy, r, K_BLUE, 1, -1, 0); Vec(x, yy, 0, dmin(52, 14 + 9 * log10(1 + R.P)), K_RED, "P", on("pds"), 0);
+    if (run_ && v != 0) Vec(x + r + 10, yy, 0, 10 + 40 * v / R.v, K_GRN, "v", on("vit"), 0);
+    double X0 = W * .66;
+    snprintf(s, sizeof s, "P = %s N", gp_sci(R.P)); Tx(X0, 34, s, K_RED, 16, 0);
+    snprintf(s, sizeof s, "t = %s s", gp_n(run_ ? tt : T)); Tx(X0, 56, s, K_INK, 15, 0);
+    snprintf(s, sizeof s, "v = %s m/s", gp_n(run_ ? v : R.v)); Tx(X0, 78, s, K_GRN, 15, 0);
+    if (y->pl == 6) snprintf(s, sizeof s, "g = %s", gp_n(g)); else strcpy(s, GN_PLN[y->pl]); Tx(X0, 100, s, K_DIM, 14, 0);
+    if (run_) snprintf(s, sizeof s, "Chute : %s m du sol.", gp_n(y->v[NK_H] * (1 - u)));
+    else { const char *a = gp_sci(R.P), *b = gp_n(T); snprintf(s, sizeof s, "Poids %s N, chute en %s s.", a, b); }
+  }
+  if (y->sc == GN_PEN) {
+    double a = y->v[NK_AL] * GEO_PI / 180, Lq = dmin((W - 90) / cos(a), (yb - (lo ? 30 : 52)) / sin(a)), x0 = (W - Lq * cos(a)) / 2, xt = x0, yt = yb - Lq * sin(a), xe = x0 + Lq * cos(a);
+    { double q[6] = {xt, yt, xt, yb, xe, yb}; Fpoly(q, 3, K_BLUE, .12f); }
+    Lp(xt, yt, xt, yb, K_BLUE, 2.5f); Lp(xt, yb, xe, yb, K_BLUE, 2.5f); Lp(xe, yb, xt, yt, K_BLUE, 2.5f);
+    Apx(xe, yb, 34, 180, 180 + (int)lround(y->v[NK_AL]), K_INK, 1.5f);
+    snprintf(s, sizeof s, "%s°", gp_n(y->v[NK_AL]));
+    if (y->v[NK_AL] > 6) Tx(xe - 52 * cos(a / 2), yb - 52 * sin(a / 2) + 3, s, K_INK, 14, 1); else Tx(xe - 60, yb + 12, s, K_INK, 14, 1);
+    double sp = run_ && R.go ? (tt / T) * (tt / T) : .38, b = lo ? 18 : 24, ux = cos(a), uy = sin(a), nx = sin(a), ny = -cos(a), m = .06 * Lq + sp * (.88 * Lq),
+           bx = xt + ux * m, by = yt + uy * m, cx = bx + nx * b / 2, cy = by + ny * b / 2, h2 = b / 2;
+    Quad(cx + (-ux - nx) * h2, cy + (-uy - ny) * h2, cx + (ux - nx) * h2, cy + (uy - ny) * h2, cx + (ux + nx) * h2, cy + (uy + ny) * h2, cx + (-ux + nx) * h2, cy + (-uy + ny) * h2, K_INK);
+    double z = (lo ? 42 : 56) / R.P;
+    Vec(cx, cy, 0, R.P * z, K_RED, "P", on("pds"), 0); Vec(cx, cy, nx * R.N * z, ny * R.N * z, K_BLUE, "N", on("nor"), 0);
+    Vec(cx, cy, -ux * R.f * z, -uy * R.f * z, K_VIO, "f", on("fro") || on("lim"), 0);
+    Vec(cx, cy, ux * R.Pt * z, uy * R.Pt * z, K_GRN, "Px", on("tan") || on("acc") || on("bas"), 1);
+    if (!R.go) snprintf(s, sizeof s, "Le bloc reste immobile (limite %s°).", gp_n(R.lim));
+    else if (run_) { const char *p = gp_n(tt), *q = gp_n(R.a * tt); snprintf(s, sizeof s, "t = %s s, v = %s m/s", p, q); }
+    else snprintf(s, sizeof s, "Le bloc glisse : a = %s m/s².", gp_n(R.a));
+  }
+  if (y->sc == GN_TIR) {
+    double xm = dmax(R.x, .1), hm = dmax(R.hm, .1), z = dmin((W - 70) / xm, (yb - (lo ? 26 : 36)) / hm), x0 = (W - xm * z) / 2, h0 = y->v[NK_H0];
+#define PX_(u) (x0 + (u) * z)
+#define PY_(v) (yb - (v) * z)
+#define POS(t_, X_, Y_) do { X_ = R.vx * (t_); Y_ = dmax(0, h0 + R.vy * (t_) - g * (t_) * (t_) / 2); } while (0)
+    Lp(0, yb, W, yb, K_INK, 3);
+    if (h0 != 0) Rp(x0 - 14, PY_(h0), 14, h0 * z, K_BLUE, .25f, -1, 0, 0);
+    double pu = 0, pv = 0, qu, qv; POS(0, pu, pv);
+    for (int i = 1; i <= 80; i++) { POS(T * i / 80, qu, qv); if (run_) { if (i & 1) Lp(PX_(pu), PY_(pv), PX_(qu), PY_(qv), K_BLUE, 2); } else Lp(PX_(pu), PY_(pv), PX_(qu), PY_(qv), K_BLUE, 2.5f); pu = qu; pv = qv; }
+    if (run_ && tt > 0) { POS(0, pu, pv); for (int i = 1; i <= 80; i++) { POS(tt * i / 80, qu, qv); Lp(PX_(pu), PY_(pv), PX_(qu), PY_(qv), K_BLUE, 4); pu = qu; pv = qv; } }
+    double xs = PX_(R.vx * R.ts);
+    Ldot(xs, PY_(R.hm), xs, yb, on("hau") ? K_RED : K_DIM, on("hau") ? 3 : 1.2f, 4, 4);
+    snprintf(s, sizeof s, "H = %s m", gp_n(R.hm)); Tx(xs, PY_(R.hm) - 12, s, on("hau") ? K_RED : K_INK, 14, 1);
+    Lp(PX_(0), yb + 5, PX_(R.x), yb + 5, on("por") ? K_RED : K_DIM, on("por") ? 5 : 2);
+    double st = run_ ? tt : 0, vy = R.vy - g * st, vm = (lo ? 38 : 54) / dmax(y->v[NK_V0], R.vi), bx, by; POS(st, pu, pv); bx = PX_(pu); by = PY_(pv);
+    Vec(bx, by, R.vx * vm, -vy * vm, K_GRN, "v", on("vxy") || on("imp"), 0); Vec(bx, by, 0, 26, K_RED, on("pds") || run_ ? "P" : "", on("pds"), 0);
+    Cpx(bx, by, 7, K_INK, 1, -1, 0);
+    if (!run_) { snprintf(s, sizeof s, "portée %s m", gp_n(R.x)); Tx(W / 2.0, lo ? yb - 12 : yb - 14, s, on("por") ? K_RED : K_INK, 14, 1); }
+    if (run_) { const char *a = gp_n(tt), *b2 = gp_n(pu), *c = gp_n(pv); snprintf(s, sizeof s, "t = %s s, x = %s m, y = %s m", a, b2, c); }
+    else { const char *a = gp_n(R.x), *b2 = gp_n(T); snprintf(s, sizeof s, "Portée %s m en %s s.", a, b2); }
+#undef PX_
+#undef PY_
+#undef POS
+  }
+  if (y->sc == GN_GRA) {
+    double m1 = y->v[NK_M1], m2 = y->v[NK_M2], cx = W / 2.0, cy = yb / 2 + 6, M = m1 + m2, sc = dmin(W * .2, yb * .42) * 2 * (.55 + .45 * gn_fr(NK_D, y->v[NK_D])),
+           ph = run_ ? NT / T * 2 * GEO_PI : 0, e = lo ? .5 : .64, r1 = m2 / M * sc, r2 = m1 / M * sc, lg = dmax(m1, m2), rr[2];
+    for (int i = 0; i < 2; i++) { double m = i ? m2 : m1, q = 5 + 13 * (log10(m) + 2) / 34; rr[i] = dmax(5, q * (m == lg ? 1.15 : 1) + (m == lg ? 4 : 0)); }
+    double ax = cx - r1 * cos(ph), ay = cy + r1 * sin(ph) * e, bx = cx + r2 * cos(ph), by = cy - r2 * sin(ph) * e;
+    for (int j = 0; j < 2; j++) { double r = j ? r2 : r1; if (r > 8) for (int i = 0; i < 72; i += 2) { double t0 = i * GEO_PI / 36, t1 = (i + 1) * GEO_PI / 36; Lp(cx + r * cos(t0), cy + r * e * sin(t0), cx + r * cos(t1), cy + r * e * sin(t1), K_GRID, 2); } }
+    if (!run_) { Ldot(ax, ay, bx, by, K_DIM, 1.3f, 4, 4); snprintf(s, sizeof s, "d = %s m", gp_sci(y->v[NK_D])); Tx((ax + bx) / 2, cy + (lo ? dmax(rr[0], rr[1]) + 26 : 34), s, K_INK, 14, 1); }   /* HTML : cy + 24, sur m1 et m2 */
+    Cpx(ax, ay, rr[0], K_BLUE, 1, -1, 0); Cpx(bx, by, rr[1], K_VIO, 1, -1, 0);
+    double dx = bx - ax, dy = by - ay, l = hypot(dx, dy); if (l == 0) l = 1;
+    double ux = dx / l, uy = dy / l, fl = dmin(44, dmax(10, l / 2 - dmax(rr[0], rr[1]) * .5 - 6));
+    Vec(ax + ux * rr[0], ay + uy * rr[0], ux * fl, uy * fl, K_RED, "", on("fgr") || on("ac1"), 0);
+    Vec(bx - ux * rr[1], by - uy * rr[1], -ux * fl, -uy * fl, K_RED, "", on("fgr") || on("ac2"), 0);
+    if (on("orb") || run_) Vec(bx, by, -sin(ph) * 42, -cos(ph) * e * 42, K_GRN, "v", on("orb"), 0);
+    Tx(ax, ay + rr[0] + 13, "m₁", K_BLUE, 15, 1); Tx(bx, by + rr[1] + 13, "m₂", K_VIO, 15, 1);
+    snprintf(s, sizeof s, "F = %s N", gp_sci(R.F)); Tx(W / 2.0, 14, s, K_RED, 17, 1);
+    if (run_) { const char *a = gp_dur(fmod(NT, T)), *b = gp_dur(T); snprintf(s, sizeof s, "%s sur %s", a, b); }
+    else snprintf(s, sizeof s, "Les deux forces sont égales : %s N.", gp_sci(R.F));
+  }
+  if (y->sc == GN_VIR) {
+    double cx = W / 2.0, cy = yb / 2 + 4, rp = (yb / 2 - (lo ? 14 : 20)) * (.62 + .38 * gn_fr(NK_R, y->v[NK_R])), ph = run_ ? NT / T * 2 * GEO_PI : .6,
+           bx = cx + rp * cos(ph), by = cy - rp * sin(ph);
+    Apx(cx, cy, rp + 13, 0, 360, K_GRID, 30.6f);
+    { int n = (int)(2 * GEO_PI * rp / 9); if (n & 1) n++; for (int i = 0; i < n; i += 2) { double t0 = 2 * GEO_PI * i / n, t1 = 2 * GEO_PI * (i + 1) / n; Lp(cx + rp * cos(t0), cy + rp * sin(t0), cx + rp * cos(t1), cy + rp * sin(t1), K_BG, 2); } }
+    Ldot(cx, cy, bx, by, K_DIM, 1.2f, 4, 4); Cpx(cx, cy, 3, K_INK, 1, -1, 0);
+    { double g_ = (-ph * 180 / GEO_PI - 90) * GEO_PI / 180, c = cos(g_), sn = sin(g_);
+#define RX(px, py) (bx + (px) * c - (py) * sn)
+#define RY(px, py) (by + (px) * sn + (py) * c)
+      Quad(RX(-13, -7), RY(-13, -7), RX(13, -7), RY(13, -7), RX(13, 7), RY(13, 7), RX(-13, 7), RY(-13, 7), K_BLUE);
+      Quad(RX(1, -5), RY(1, -5), RX(7, -5), RY(7, -5), RX(7, 5), RY(7, 5), RX(1, 5), RY(1, 5), K_BG);
+#undef RX
+#undef RY
+    }
+    double L = dmin(rp - 12, 18 + 26 * dmin(2, R.n)), ux = -cos(ph), uy = sin(ph), q = dmin(34, 10 + 20 * R.n);
+    Vec(bx + ux * 9, by + uy * 9, ux * L, uy * L, K_RED, "F", on("ace") || on("fce") || on("ng"), 0);
+    Vec(bx - sin(ph) * 14, by - cos(ph) * 14, -sin(ph) * 40, -cos(ph) * 40, K_GRN, "v", on("fre"), 0);
+    Vec(bx - ux * 9, by - uy * 9, -ux * q, -uy * q, K_VIO, "ressenti", on("res"), 1);
+    snprintf(s, sizeof s, "%s G", gp_n(R.n)); Tx(W - 8, 20, s, K_RED, 24, 2);
+    snprintf(s, sizeof s, "%s km/h", gp_n(y->v[NK_V])); Tx(8, 18, s, K_GRN, 15, 0);
+    snprintf(s, sizeof s, "r = %s m", gp_n(y->v[NK_R])); Tx(8, 36, s, K_INK, 14, 0);
+    { const char *a = gp_n(R.n), *b = gp_sci(R.F); snprintf(s, sizeof s, "%s G vers le centre, soit %s N.", a, b); }
+  }
+  sayu(s);
+  HP[0] = pt(lx, H - yl); return 1;
+}
+static void moveN(gpt p) { int kp[5]; gn_par(S.N.sc, kp); int k_ = kp[sel()]; S.N.v[k_] = gn_inv(k_, (p.x - 40) / (W - 80)); }
+static void nudN(int x) { int kp[5]; gn_par(S.N.sc, kp); gn_nud(&S.N, kp[sel()], x); }
+
+/* ---- Probabilités : simulation (BS du HTML) */
+static uint32_t rs = 2463534242u;
+static double rnd(void) { rs ^= rs << 13; rs ^= rs >> 17; rs ^= rs << 5; uint32_t a = rs >> 5; rs ^= rs << 13; rs ^= rs >> 17; rs ^= rs << 5; return (a * 67108864.0 + (rs >> 6)) / 9007199254740992.0; }
+#define BS (G->bs)
+static void newB(void) { memset(&BS, 0, sizeof BS); BS.ok = 1; BS.acc = BS.sp = 9; BS.key = S.B; }
+static void putB(int i, int h) { if (i >= 0 && i < 42) BS.M.c[i]++; BS.M.N++; if (h) BS.M.h++; }
+static int oneB(int *h)
+{
+  gprob *y = &S.B; double *v = y->v;
+  if (y->sc == GB_DES) { int s = 0, n = (int)v[BK_ND]; for (int i = 0; i < n; i++) { BS.l[i] = 1 + floor(rnd() * 6); s += (int)BS.l[i]; } BS.nl = n; *h = gb_hit(y, s, (int)v[BK_S]); return s - n; }
+  if (y->sc == GB_PIE) { int s = 0, n = (int)v[BK_N]; for (int i = 0; i < n; i++) { BS.l[i] = rnd() < v[BK_P]; s += (int)BS.l[i]; } BS.nl = n; *h = gb_hit(y, s, (int)v[BK_K]); return s; }
+  if (y->sc == GB_URN) {
+    double r = v[BK_R], b = v[BK_B]; int s = 0, t = (int)v[BK_T];
+    for (int i = 0; i < t; i++) { int z = rnd() < r / (r + b); BS.l[i] = z; s += z; if (!y->re) { if (z) r--; else b--; } }
+    BS.nl = t; *h = gb_hit(y, s, (int)v[BK_KR]); return s;
+  }
+  if (y->sc == GB_ARB) { int A = rnd() < v[BK_PA], B = rnd() < (A ? v[BK_PB] : v[BK_PC]); BS.l[0] = !A; BS.l[1] = !B; BS.nl = 2; *h = A && B; return (A ? 0 : 2) + (B ? 0 : 1); }
+  double x = v[BK_MU] + v[BK_SG] * sqrt(-2 * log(1 - rnd())) * cos(2 * GEO_PI * rnd()); BS.l[0] = x; BS.nl = 1;
+  *h = x >= v[BK_A] && x <= v[BK_Z]; return (int)dmax(0, dmin(31, floor((x - v[BK_MU]) / v[BK_SG] * 4 + 16)));
+}
+static int simB(double dt)                           /* une image de simulation ; 1 : fini */
+{
+  gprob *y = &S.B; int h, i;
+  if (y->sc == GB_COF) {
+    double N = gb_Nc(y), es = y->v[BK_ES];
+    if (!BS.fset) { BS.f = 1 + floor(rnd() * N); BS.u = 0; BS.fset = 1; }
+    double z = y->bk && BS.f > es ? es : BS.f; BS.u = dmin(1, BS.u + dt / (z <= 8 ? .55 * z + .3 : 5.5));
+    if (BS.u < 1) return 0;
+    putB(0, BS.f <= es); double p = dmin(1, es / N); for (int j = 0; j < 5000; j++) putB(0, rnd() < p);
+    return 1;
+  }
+  if (y->sc == GB_DEN) { BS.acc += dt; if (BS.acc > (BS.ix < 10 ? .45 : .11)) { BS.acc = 0; if (BS.ix + 1 >= gb_CB(y->v[BK_NO], y->v[BK_KC])) return 1; BS.ix++; } return 0; }
+  if (y->sc == GB_ARB) {
+    BS.sp += dt;
+    if (BS.sp > .17 && BS.M.N < 3000 && BS.np < 16) { BS.sp = 0; i = oneB(&h); BS.p[BS.np].u = 0; BS.p[BS.np].w[0] = (uint8_t)BS.l[0]; BS.p[BS.np].w[1] = (uint8_t)BS.l[1]; BS.p[BS.np].i = i; BS.p[BS.np].h = h; BS.np++; }
+    int k2 = 0; for (int j = 0; j < BS.np; j++) { BS.p[j].u += (float)(dt / 1.5); if (BS.p[j].u >= 1) putB(BS.p[j].i, BS.p[j].h); else BS.p[k2++] = BS.p[j]; }
+    BS.np = k2;
+    if (BS.M.N > 25 && BS.M.N < 3000) { double l0 = BS.l[0], l1 = BS.l[1]; int m = (int)ceil(BS.M.N * .03); for (int j = 0; j < m; j++) { i = oneB(&h); putB(i, h); } BS.l[0] = l0; BS.l[1] = l1; }
+    return BS.M.N >= 3000 && !BS.np;
+  }
+  BS.acc += dt;
+  if (BS.acc > (BS.M.N < 8 ? .45 : .08)) { BS.acc = 0; int m = BS.M.N < 8 ? 1 : (int)ceil(BS.M.N * .07); for (int j = 0; j < m; j++) { i = oneB(&h); putB(i, h); } }
+  return BS.M.N >= 5000;
+}
+static const gsim *simM(void) { return BS.ok && BS.M.N > 0 ? &BS.M : NULL; }
+
+/* histogramme : barres claires = calcul, barres pleines = simulation */
+static void hist(double x0, double w, double top, double base, const gpr *R, const gprob *y)
+{
+  const gsim *M = simM(); int m = R->np; double bw = w / m, mx = 0, hh = base - top - 14; char s[16];
+  for (int i = 0; i < m; i++) { mx = dmax(mx, R->P[i]); if (M && M->N > 30) mx = dmax(mx, M->c[i] / M->N); }
+  if (mx <= 0) mx = 1;
+  Lp(x0, base, x0 + w, base, K_INK, 1.5f);
+  int st = (int)ceil(m / (w / 22));
+  for (int i = 0; i < m; i++) {
+    double X0 = x0 + i * bw, b = hh * R->P[i] / mx; int c = gb_hit(y, i + R->o, R->k) ? K_RED : K_BLUE;
+    Rp(X0 + bw * .1, base - b, bw * .8, b, c, .3f, -1, 0, 0);
+    if (M) { double g = dmin(hh + 12, hh * (M->c[i] / M->N) / mx); Rp(X0 + bw * .3, base - g, bw * .4, g, c, 1, -1, 0, 0); }
+    if (i % st == 0 || i + R->o == R->k) { snprintf(s, sizeof s, "%d", i + R->o); Tx(X0 + bw / 2, base + 11, s, i + R->o == R->k ? K_RED : K_DIM, 13, 1); }
+    if (i + R->o == R->k && !M) Tx(X0 + bw / 2, base - b - 9, gp_pc(R->P[i]), K_RED, 13, 1);
+  }
+}
+static int dr_b(void)
+{
+  gprob *y = &S.B; gpr R; geo_prb(y, &R); int lo = H < 240, kp[4], np_ = gb_par(y->sc, kp), k_ = kp[sel() < np_ ? sel() : 0];
+  if (BS.ok && memcmp(&BS.key, y, sizeof *y)) BS.ok = 0;            /* valeurs changées : la simulation repart de zéro */
+  const gsim *M = simM(); const char *h = hl(); const double *v = y->v;
+  double yl = H - (lo ? 20 : 22), yb = H - (lo ? 42 : 64), lx = 40 + (W - 80) * gb_fr(y, k_);
+  char s[120], e[8]; strcpy(e, y->ev == 0 ? "=" : y->ev == 1 ? "≥" : "≤");
+  Lp(40, yl, W - 40, yl, K_GRID, 9); Lp(40, yl, lx, yl, K_RED, 9);
+  { const char *a = gp_n4(v[k_]); snprintf(s, sizeof s, "%s = %s", GB_P[k_].sh, a); } Tx(W / 2.0, yl - (lo ? 15 : 25), s, K_RED, 16, 1);
+  char ev_[64] = "";
+#define SAY(...) do { snprintf(ev_, sizeof ev_, __VA_ARGS__); if (M) { const char *a_ = gp_big(M->N), *b_ = gp_pc(M->h / M->N), *c_ = gp_pc(R.ev); snprintf(s, sizeof s, "%s essais : simulé %s, calculé %s", a_, b_, c_); } else snprintf(s, sizeof s, "%s : %s", ev_, gp_pc(R.ev)); } while (0)
+  if (y->sc == GB_DES) {
+    static const int D0[6] = {5, 3, 6, 2, 4, 1}; static const uint16_t PIP[7] = {0, 0x10, 0x101, 0x111, 0x145, 0x155, 0x16D};
+    int nd = (int)v[BK_ND]; double z = lo ? 26 : dmin(40, (W - 20) / nd - 8), x0 = W / 2.0 - (nd * (z + 8) - 8) / 2, yy = 8;
+    for (int i = 0; i < nd; i++) {
+      int d = BS.ok && BS.nl == nd ? (int)BS.l[i] : D0[i]; double X0 = x0 + i * (z + 8);
+      Rp(X0, yy, z, z, K_BG, 1, K_INK, 2, (int)(z * .18));
+      for (int j = 0; j < 9; j++) if (PIP[d] >> j & 1) Cpx(X0 + z * (.25 + .25 * (j % 3)), yy + z * (.25 + .25 * (j / 3)), z * .085 + .5, d == 6 ? K_RED : K_INK, 1, -1, 0);
+    }
+    hist(18, W - 36, yy + z + (lo ? 4 : 10), yb - 18, &R, y);
+    SAY("P(somme %s %d)", e, (int)v[BK_S]);
+  }
+  if (y->sc == GB_PIE) {
+    if (BS.ok && BS.nl == (int)v[BK_N]) { double z = dmin(15, (W - 20.0) / BS.nl); for (int i = 0; i < BS.nl; i++) Cpx(W / 2.0 + (i - (BS.nl - 1) / 2.0) * z, 12, z * .4, BS.l[i] != 0 ? K_RED : K_GRID, 1, -1, 0); }
+    hist(14, W - 28, 24, yb - 18, &R, y);
+    SAY("P(X %s %d)", e, (int)v[BK_K]);
+  }
+  if (y->sc == GB_URN) {
+    double uw = lo ? 84 : dmin(110, W * .32), x0 = 10, u0 = 8, ub = lo ? yb - 18 : yb * .62; int N = (int)(v[BK_R] + v[BK_B]), r = (int)v[BK_R];
+    int col = (int)dmax(4, ceil(sqrt(N * 1.3))); double z = dmin((uw - 10) / col, (ub - u0 - 12) / ceil((double)N / col));
+    Lp(x0, u0, x0, ub - 10, K_INK, 3); Lp(x0 + 10, ub, x0 + uw - 10, ub, K_INK, 3); Lp(x0 + uw, ub - 10, x0 + uw, u0, K_INK, 3);
+    Apx(x0 + 10, ub - 10, 10, 90, 180, K_INK, 3); Apx(x0 + uw - 10, ub - 10, 10, 0, 90, K_INK, 3);
+    for (int i = 0; i < N; i++) Cpx(x0 + 5 + z * (i % col + .5), ub - 5 - z * (i / col + .5), z * .43, (i * r) % N < r ? K_RED : K_BLUE, 1, -1, 0);
+    int t = (int)v[BK_T], L = BS.ok && BS.nl == t; double h0 = x0 + uw + 16, w0 = W - h0 - 8, zz = dmin(22, w0 / t);
+    for (int i = 0; i < t; i++) { if (L) Cpx(h0 + zz * (i + .5), 20, zz * .42, BS.l[i] != 0 ? K_RED : K_BLUE, 1, -1, 0); else Cpx(h0 + zz * (i + .5), 20, zz * .4, -1, 0, K_DIM, 1.5f); }
+    hist(h0, w0, 36, yb - 18, &R, y);
+    SAY("P(rouges %s %d)", e, (int)v[BK_KR]);
+  }
+  if (y->sc == GB_ARB) {
+#define HC(a) (!strcmp(h, a))
+    double X0[3] = {16, W * .36, W * .66}, mY = (yb + 4) / 2, g = (yb - (lo ? 20 : 34)) / 4, ya[2] = {mY - g, mY + g}, ye[4] = {mY - g * 1.5, mY - g * .5, mY + g * .5, mY + g * 1.5},
+           pr[4] = {v[BK_PB], 1 - v[BK_PB], v[BK_PC], 1 - v[BK_PC]};
+    int hot[4] = {HC("bay") || HC("int") || HC("tot"), HC("non"), HC("bay") || HC("tot"), HC("non")};
+    Lp(X0[0], mY, X0[1] - 12, ya[0], hot[0] ? K_RED : K_BLUE, 1.5f + 7 * (float)v[BK_PA]);
+    Lp(X0[0], mY, X0[1] - 12, ya[1], HC("tot") || HC("bay") ? K_RED : K_BLUE, 1.5f + 7 * (float)(1 - v[BK_PA]));
+    for (int i = 0; i < 4; i++) Lp(X0[1] + 12, ya[i / 2], X0[2] - 12, ye[i], hot[i] ? K_RED : K_BLUE, 1.5f + 7 * (float)pr[i]);
+    Cpx(X0[0], mY, 5, K_INK, 1, -1, 0);
+    Tx((X0[0] + X0[1]) / 2 - 4, (mY + ya[0]) / 2 - 11, gp_n4(v[BK_PA]), K_INK, 14, 1); Tx((X0[0] + X0[1]) / 2 - 4, (mY + ya[1]) / 2 + 12, gp_n4(1 - v[BK_PA]), K_INK, 14, 1);
+    Tx(X0[1], ya[0], "A", K_INK, 18, 1); Tx(X0[1], ya[1], "A", K_INK, 18, 1); Bar(X0[1], ya[1], K_INK);
+    for (int i = 0; i < 4; i++) {
+      int b = i & 1;
+      Tx((X0[1] + X0[2]) / 2, (ya[i / 2] + ye[i]) / 2 + (b ? 10 : -10), gp_n4(pr[i]), K_INK, 13, 1);
+      Tx(X0[2], ye[i], "B", K_INK, 17, 1); if (b) Bar(X0[2], ye[i], K_INK);
+      Tx(X0[2] + 16, ye[i] - (M ? 8 : 0), gp_pc(R.L[i]), hot[i] ? K_RED : K_INK, 14, 0);
+      if (M) { snprintf(s, sizeof s, "%s fois", gp_big(M->c[i])); Tx(X0[2] + 16, ye[i] + 9, s, K_DIM, 13, 0); }
+    }
+    if (BS.ok) for (int j = 0; j < BS.np; j++) {
+      double u = BS.p[j].u * 2; int a = BS.p[j].w[0], i = a * 2 + BS.p[j].w[1];
+      double A = u < 1 ? X0[0] : X0[1], B = u < 1 ? mY : ya[a], C = u < 1 ? X0[1] : X0[2], D = u < 1 ? ya[a] : ye[i], w = u < 1 ? u : u - 1;
+      Cpx(A + (C - A) * w, B + (D - B) * w, 5, BS.p[j].w[1] ? K_DIM : K_VIO, 1, -1, 0);
+    }
+    double z = M ? M->c[0] + M->c[2] : 0;
+    if (z != 0) { const char *a = gp_pc(M->c[0] / z), *b = gp_pc(R.AB); snprintf(s, sizeof s, "P(A|B) : simulé %s, calculé %s.", a, b); }
+    else if (R.B != 0) snprintf(s, sizeof s, "Si B arrive, A a %s de chances.", gp_pc(R.AB));
+    else strcpy(s, "B est impossible.");
+#undef HC
+  }
+  if (y->sc == GB_NOR) {
+    double mu = v[BK_MU], sg = v[BK_SG], bs = yb - 18, tp = lo ? 8 : 26, xl = mu - 4 * sg, *xy = G->pxy;
+#define XN(x) (14 + (W - 28) * ((x) - xl) / (8 * sg))
+#define FN(x) exp(-(((x) - mu) / sg) * (((x) - mu) / sg) / 2)
+#define YN(v_) (bs - (bs - tp - 6) * (v_))
+    double A = dmax(xl, dmin(xl + 8 * sg, !strcmp(h, "sup") ? v[BK_Z] : !strcmp(h, "inf") ? xl : !strcmp(h, "r68") ? mu - 2 * sg : v[BK_A])),
+           B = dmax(xl, dmin(xl + 8 * sg, !strcmp(h, "sup") ? xl + 8 * sg : !strcmp(h, "inf") ? v[BK_A] : !strcmp(h, "r68") ? mu + 2 * sg : v[BK_Z]));
+    if (B > A) { for (int i = 0; i <= 90; i++) { double x = A + (B - A) * i / 90; xy[2 * i] = XN(x); xy[2 * i + 1] = YN(FN(x)); } xy[182] = XN(B); xy[183] = bs; xy[184] = XN(A); xy[185] = bs; Fpoly(xy, 93, K_RED, .28f); }
+    if (M) {
+      double w = (W - 28) / 32.0, mx = M->N * .25 / sqrt(2 * GEO_PI);
+      for (int i = 0; i < 32; i++) { double c = xl + (i + .5) * sg / 4, g = dmin(bs - 4, (bs - tp - 6) * M->c[i] / dmax(mx, M->N < 30 ? 3 : 1)); Rp(14 + i * w + 1, bs - g, w - 2, g, c >= v[BK_A] && c <= v[BK_Z] ? K_RED : K_BLUE, .65f, -1, 0, 0); }
+    }
+    { double px = XN(xl), py = YN(FN(xl)); for (int i = 1; i <= 90; i++) { double x = xl + 8 * sg * i / 90, qx = XN(x), qy = YN(FN(x)); Lp(px, py, qx, qy, K_BLUE, 3); px = qx; py = qy; } }
+    Lp(8, bs, W - 8, bs, K_INK, 1.5f);
+    for (int i = -3; i <= 3; i++) { double x = XN(mu + i * sg); Lp(x, bs - 3, x, bs + 3, K_INK, 1.5f); strcpy(s, gp_n(mu + i * sg)); gp_minus(s); Tx(x, bs + 12, s, i ? K_DIM : K_INK, 13, 1); }
+    for (int j = 0; j < 2; j++) { double x = j ? v[BK_Z] : v[BK_A]; if (fabs(x - mu) <= 4 * sg) { Lp(XN(x), bs, XN(x), YN(FN(x)) - 6, K_RED, 2); Tx(XN(x), YN(FN(x)) - 14, j ? "b" : "a", K_RED, 15, 1); } }
+    { const char *a = gp_n4(v[BK_A]), *b = gp_n4(v[BK_Z]); SAY("P(%s ≤ X ≤ %s)", a, b); }
+#undef XN
+#undef FN
+#undef YN
+  }
+  if (y->sc == GB_DEN) {
+    int N = (int)v[BK_NO], K = (int)v[BK_KC], c[12], nc = 0; double ix = BS.ok ? BS.ix : 0, r = ix;
+    for (int i = 0, kk = K; i < N && kk > 0; i++) { double w = gb_CB(N - i - 1, kk - 1); if (r < w) { c[nc++] = i; kk--; } else r -= w; }
+    double cy = yb * (lo ? .42 : .44); int per = N > 6 ? (N + 1) / 2 : N, rows = N > 6 ? 2 : 1; double z = dmin(50, (W - 24.0) / per);
+    for (int i = 0; i < N; i++) {
+      int R_ = i / per, m = R_ ? N - per : per, sl = 0; for (int j = 0; j < nc; j++) if (c[j] == i) sl = 1;
+      double x = W / 2.0 + ((i - R_ * per) - (m - 1) / 2.0) * z, yy = cy + (R_ - (rows - 1) / 2.0) * dmin(z, lo ? 36 : 50);
+      Cpx(x, yy, dmin(z * .42, lo ? 15 : 20), sl ? K_RED : K_BG, 1, sl ? K_RED : K_BLUE, 2.5f);
+      snprintf(s, sizeof s, "%d", i + 1); txs((float)x, (float)yy, s, sl ? K_BG : K_BLUE, FONT, 0);
+    }
+    { char l[64] = "{ "; for (int j = 0; j < nc; j++) snprintf(l + strlen(l), sizeof l - strlen(l), "%s%d", j ? ", " : "", c[j] + 1); strcat(l, " }");
+      const char *a = gp_big(ix + 1), *b = gp_ntg(R.C); snprintf(s, sizeof s, "n° %s sur %s : %s", a, b, l);
+      if (strlen(s) > 30) { char l2[48]; snprintf(l2, sizeof l2, "n° %s sur %s :", a, b); Tx(W / 2.0, yb - (lo ? 26 : 36), l2, K_INK, 16, 1); Tx(W / 2.0, yb - (lo ? 8 : 18), l, K_INK, 14, 1); }
+      else Tx(W / 2.0, yb - (lo ? 8 : 18), s, K_INK, 16, 1); }
+    { const char *a = gp_ntg(R.C); snprintf(s, sizeof s, "%s façon%s de choisir %d parmi %d.", a, R.C > 1 ? "s" : "", K, N); }
+  }
+  if (y->sc == GB_COF) {
+    double N = R.C, es = v[BK_ES], F_ = BS.ok && BS.fset ? BS.f : 0, z = F_ != 0 ? (y->bk && F_ > es ? es : F_) : 0, u = F_ != 0 ? BS.u : 0,
+           ix = F_ == 0 ? 0 : u >= 1 ? z : z <= 8 ? dmin(z, 1 + floor(u * z)) : dmax(1, floor(exp(u * log(z))));
+    int lg = (int)v[BK_LG], op = u >= 1 && z == F_ && F_ != 0, bq = u >= 1 && !op; char co[16] = "";
+    if (ix != 0) gb_code(y, ix - 1, co);
+    double c = dmin(30, (W - 24.0) / lg), x0 = W / 2.0 - c * lg / 2, ch = lo ? 24 : 32;
+    for (int i = 0; i < lg; i++) {
+      Rp(x0 + i * c + 1.5, 6, c - 3, ch, K_SOFT, 1, op ? K_GRN : bq ? K_RED : K_BLUE, 2, 4);
+      char t[2] = {co[0] ? co[i] : '*', 0}; txs((float)(x0 + (i + .5) * c), (float)(6 + ch / 2 + 1), t, op ? K_GRN : bq ? K_RED : K_INK, dmin(20, c * .62) >= 15 ? FONT : SMALL, 0);
+    }
+    double t0 = ch + 16, hh = yb - t0 - (lo ? 2 : 14), sw = dmin(hh * 1.12, W * .44), sx = 12, cx = sx + sw / 2, cy = t0 + hh / 2, r = dmin(sw, hh) * .24;
+    Rp(sx, t0, sw, hh, K_BLUE, 1, -1, 0, 8); Rp(sx + 7, t0 + 7, sw - 14, hh - 14, K_BG, op ? 1 : .14f, -1, 0, 4);
+    if (op) {
+      double a = sx + 7, w = sw - 14, T_ = t0 + 7, Z = hh - 14;
+      for (int i = 0; i < 3; i++) for (int j = 0; j < 3 - i; j++) Rp(a + w * .42 + j * w * .17 + i * w * .085, T_ + Z - 12 - i * 11, w * .15, 9, K_GRN, 1, -1, 0, 2);
+      Quad(a, T_, a + w * .3, T_ + Z * .1, a + w * .3, T_ + Z * .9, a, T_ + Z, K_BLUE);
+      Lp(a, T_, a + w * .3, T_ + Z * .1, K_BG, 2); Lp(a + w * .3, T_ + Z * .1, a + w * .3, T_ + Z * .9, K_BG, 2); Lp(a + w * .3, T_ + Z * .9, a, T_ + Z, K_BG, 2);
+    } else {
+      double an = ix != 0 ? log(1 + ix) * 2.4 : 0;
+      Cpx(cx, cy, r, K_BG, 1, K_INK, 3);
+      for (int i = 0; i < 4; i++) { double a = an + i * GEO_PI / 2; Lp(cx + r * .25 * cos(a), cy + r * .25 * sin(a), cx + r * 1.25 * cos(a), cy + r * 1.25 * sin(a), K_INK, 4); }
+      Cpx(cx, cy, r * .28, K_INK, 1, -1, 0); Cpx(sx + sw - 20, t0 + 20, 6, bq ? K_RED : K_DIM, 1, -1, 0);
+    }
+    double X = sx + sw + 14, Y0 = t0 + (lo ? 12 : 16), dy = lo ? 21 : 26; const char *plz = es > 1 ? "s" : "";
+    snprintf(s, sizeof s, "%s codes", gp_ntg(N)); Tx(X, Y0, s, K_BLUE, 16, 0);
+    if (F_ != 0) { const char *a = gp_ntg(ix); if (y->bk) { const char *b = gp_big(es); snprintf(s, sizeof s, "essai %s / %s", a, b); } else snprintf(s, sizeof s, "essai %s", a); }
+    else { const char *a = gp_big(es); snprintf(s, sizeof s, "%s essai%s permis", a, plz); }
+    Tx(X, Y0 + dy, s, K_INK, 15, 0);
+    if (F_ != 0) snprintf(s, sizeof s, "temps %s", gp_dur(ix / v[BK_VS])); else snprintf(s, sizeof s, "tout : %s", gp_dur(R.T));
+    Tx(X, Y0 + 2 * dy, s, K_INK, 15, 0);
+    Tx(X, Y0 + 3 * dy, op ? "OUVERT" : bq ? "BLOQUÉ" : F_ != 0 ? "recherche…" : gp_pc(R.ev), op ? K_GRN : K_RED, op || bq ? 20 : 16, 0);
+    if (op) snprintf(s, sizeof s, "Code %s trouvé à l'essai %s.", co, gp_ntg(ix));
+    else if (bq) { char c2[16]; gb_code(y, F_ - 1, c2); const char *a = gp_big(es); snprintf(s, sizeof s, "Bloqué après %s essai%s. Le code était %s.", a, plz, c2); }
+    else if (F_ != 0) { const char *a = gp_ntg(ix); snprintf(s, sizeof s, "Essai %s : %s", a, co); }
+    else { const char *a = gp_big(es), *b = gp_pc(R.ev); snprintf(s, sizeof s, "Ouvrir en %s essai%s : %s", a, plz, b); }
+  }
+#undef SAY
+  sayu(s);
+  HP[0] = pt(lx, H - yl); return 1;
+}
+static void moveB(gpt p) { int kp[4]; gb_par(S.B.sc, kp); gb_move(&S.B, kp[sel()], (p.x - 40) / (W - 80)); }
+static void nudB(int x) { int kp[4]; gb_par(S.B.sc, kp); gb_nud(&S.B, kp[sel()], x); }
+
+static int dr(void) { return S.t == 'n' ? dr_n() : S.t == 'b' ? dr_b() : S.t == 'p' ? dr_p() : S.t == 'e' ? dr_e() : S.t == 'c' ? dr_c() : S.t == 't' ? dr_t() : S.t == 'g' ? dr_g() : S.t == 'f' ? dr_f() : S.t == 'i' ? dr_i() : dr_h(); }
 static void iext(double a, double b, double *l, double *h)   /* ext() du HTML */
 {
   *l = *h = 0;
@@ -910,6 +1288,8 @@ static int rows_tab(int t, grow *R)
   if (t == 5) { if (!gi_ok) return 0; icalc(); return gs_rows_i(&GI, S.I.a, S.I.b, S.I.n, R); }
   if (t == 6) return geo_rows_p(&S.Y, R);
   if (t == 7) return geo_rows_e(&S.E, R);
+  if (t == 8) return geo_rows_n(&S.N, R);
+  if (t == 9) return geo_rows_b(&S.B, simM(), R);
   return t == 0 ? geo_rows_c(S.r, S.al, R) : t == 1 ? geo_rows_t(S.P, R) : t == 2 ? geo_rows_g(S.th, R) : geo_rows_h((const double (*)[5])S.q, S.r, R);
 }
 
@@ -946,13 +1326,24 @@ static void ex_put(const char *utf8)                 /* ajoute au texte d'explic
   if (ex_k + 2 >= sizeof G->ex) return;
   geo_tr(G->ex + ex_k, sizeof G->ex - ex_k, utf8); ex_k += strlen(G->ex + ex_k);
 }
-static int busy(void) { return drag.on || (anim.on && (S.t == 'f' || S.t == 'i')); }
+static int busy(void) { return drag.on || (anim.on && strchr("finb", S.t)); }
 /* Courbes : démarche (Solutions et démarche du HTML) sous Zéros, Dérivée, Primitive, Extremums ;
  * tableau de valeurs sous Valeur. Intégrale : le résumé du calcul. */
 static int explain(const char *id)
 {
   if (busy()) return G->ex[0] != 0;                   /* pendant un geste : on garde le texte */
   ex_k = 0; G->ex[0] = 0;
+  if (S.t == 'n' || S.t == 'b') {                    /* démarche (n_e, b_e du HTML) sous la formule choisie */
+    char *b = G->io; (void)id;
+    if (S.t == 'n') geo_steps_n(&S.N, b, sizeof G->io); else geo_steps_b(&S.B, b, sizeof G->io);
+    for (char *q = b; *q; ) {
+      char *e = strchr(q, '\n'), *t = strchr(q, '\t'); if (!e) break; *e = 0; if (t && t < e) *t = 0;
+      if (q != b) ex_put("\n");
+      ex_put(q); if (t && t < e) { ex_put(" : "); ex_put(t + 1); }
+      q = e + 1;
+    }
+    return G->ex[0] != 0;
+  }
   if (S.t == 'i') {
     if (!gi_ok) return 0;
     icalc(); size_t mk = gs_mark(); const char *t[8], *m[8]; int n = gs_sum_i(&GI, S.I.a, S.I.b, S.I.as, S.I.bs, t, m, 8);
@@ -1000,7 +1391,7 @@ static void list_update(void)
     if (S.t == 'h' && sel_) {
       char *b = G->thb; int h = atoi(ROWS[i].id); snprintf(b, sizeof G->thb, "%s\nPourquoi ? %s", THE[h][0], THE[h][1]);
       set_txt(ex, b); lv_obj_remove_flag(ex, LV_OBJ_FLAG_HIDDEN);
-    } else if ((S.t == 'f' || S.t == 'i') && sel_ && explain(ROWS[i].id)) {
+    } else if (strchr("finb", S.t) && sel_ && explain(ROWS[i].id)) {
       lv_obj_set_style_text_font(ex, SMALL, 0); set_txt(ex, G->ex); lv_obj_remove_flag(ex, LV_OBJ_FLAG_HIDDEN);
     } else lv_obj_add_flag(ex, LV_OBJ_FLAG_HIDDEN);
     lv_obj_set_style_bg_opa(r, sel_ ? LV_OPA_COVER : 0, 0);
@@ -1077,6 +1468,8 @@ static void move(int i, gpt p)
   if (S.t == 'i') { setI(i, p.x); touch(); return; }
   if (S.t == 'p') { moveP(i, p); touch(); return; }
   if (S.t == 'e') { moveE(i, p); touch(); return; }
+  if (S.t == 'n') { moveN(p); touch(); return; }
+  if (S.t == 'b') { moveB(p); touch(); return; }
   double ang = atan2(p.y, p.x) * DEG + 360; if (ang >= 360) ang -= 360;
   if (S.t == 'c') {
     if (i == 0) { double z = step / 10; S.r = dmax(z * 2, jround(hypot(p.x, p.y) / z) * z); }
@@ -1098,6 +1491,8 @@ static void nudge(int x, int y)
   if (S.t == 'i') { setI(i, HP[i].x + x * gs_nice(52 / k) / 20); touch(); soft(); return; }
   if (S.t == 'p') { nudP(i, x); touch(); draw(0); return; }
   if (S.t == 'e') { nudE(i, x); touch(); draw(0); return; }
+  if (S.t == 'n') { nudN(x); touch(); draw(0); return; }
+  if (S.t == 'b') { nudB(x); touch(); draw(0); return; }
   if (S.t == 'g') S.th = geo_md(jround(S.th) + x);
   else if (S.t == 'h' && thn() == 6) { move(i, pt(HP[i].x + x * .05, HP[i].y + y * .05)); }
   else if (S.t == 'h') { int h = thn(); double a[5]; memcpy(a, S.q[h], sizeof a); a[i] = geo_md(jround(a[i]) + x); if (geo_th_ok(h, a)) memcpy(S.q[h], a, sizeof a); }
@@ -1190,6 +1585,15 @@ static void tools_build(void)
   const char *N = pnames(); int x = 0, n = (int)strlen(N);
   if (S.t == 'h') { animb = mkbtn(tools, anim.on ? "Arreter" : "Animer", x, 70, anim_ev, 0, 0); x += 78; }
   else { mkbtn(tools, "Saisir", x, 62, popup, 0, 0); x += 70; }
+  if (S.t == 'n' || S.t == 'b') {                    /* Forces, Probabilités : la valeur réglée par le curseur */
+    static const char *const LN[NK_N] = {"h", "m", "a", "mu", "L", "th", "v0", "h0", "d", "m1", "m2", "v", "r", "m", "t"},
+                      *const LB[BK_NB] = {"n", "S", "n", "p", "k", "R", "B", "t", "k", "P(A)", "B|A", "B|A'", "mu", "s", "a", "b", "n", "k", "L", "k", "v"};
+    int kp[5], np_ = S.t == 'n' ? gn_par(S.N.sc, kp) : gb_par(S.B.sc, kp);
+    animb = mkbtn(tools, anim.on ? "Arreter" : "Animer", x - 4, 66, anim_ev, 0, 0); x += 66;
+    for (int i = 0; i < np_; i++) { ptb[i] = mkbtn(tools, S.t == 'n' ? LN[kp[i]] : LB[kp[i]], x, 34, pt_ev, i, 0); lv_obj_set_style_text_font(lv_obj_get_child(ptb[i], 0), SMALL, 0); x += 36; }
+    x += 3; mkbtn(tools, LV_SYMBOL_MINUS, x, 34, nud_ev, 2, 1); mkbtn(tools, LV_SYMBOL_PLUS, x + 37, 34, nud_ev, 1, 1);
+    return;
+  }
   if (S.t == 'p') {                                  /* Piston : 4 points, boutons plus étroits */
     animb = mkbtn(tools, anim.on ? "Arreter" : "Animer", x, 70, anim_ev, 0, 0); x += 78;
     for (int i = 0; i < n; i++) { char t[2] = {N[i], 0}; ptb[i] = mkbtn(tools, t, x, 30, pt_ev, i, 0); x += 33; }
@@ -1213,14 +1617,20 @@ static void tools_build(void)
 static void anim_stop(void)
 {
   if (!anim.on) return;
-  anim.on = 0; if (animb) lv_label_set_text(lv_obj_get_child(animb, 0), "Animer");
+  anim.on = 0; NT = -1; if (animb) lv_label_set_text(lv_obj_get_child(animb, 0), "Animer");
   if (aon) { aon = 0; S.C.x = anx; }                /* fin de l'allure : M revient */
   touch();
 }
 static void anim_ev(lv_event_t *e)
 {
   (void)e;
-  if (anim.on) { int f = S.t == 'f'; anim_stop(); if (f) draw(1); return; }
+  if (anim.on) { int f = S.t == 'f' || S.t == 'n' || S.t == 'b'; anim_stop(); if (f) draw(1); return; }
+  if (S.t == 'n') {
+    gphy R; geo_phy_n(&S.N, &R);
+    if (S.N.sc == GN_PEN && !R.go) { sayu("Le bloc ne glisse pas : augmentez α ou réduisez μ."); set_txt(say, sayb); return; }
+    NT = 0;
+  }
+  if (S.t == 'b') newB();
   if (S.t == 'f') { anx = S.C.x; ani = S.C.ox - S.C.hx; aon = 1; }
   if (S.t == 'i') { if (!on("trap")) strcpy(S.hl[5], "rect"); S.I.n = 1; draw(1); }
   if (S.t == 'p') { if (S.Y.s >= 1) S.Y.dir = -1; if (S.Y.s <= 0) S.Y.dir = 1; }
@@ -1235,6 +1645,13 @@ static void anim_step(uint32_t dt)
     S.C.x = ani; draw(1); return;
   }
   if (S.t == 'i') { if (S.I.n >= 60) { anim_stop(); draw(0); return; } S.I.n++; draw(0); return; }   /* rectangles */
+  if (S.t == 'n' || S.t == 'b') {                    /* tick du HTML pour n et b */
+    double d = dmin(.1, dt / 1000.0);
+    if (S.t == 'b') { if (!BS.ok) newB(); if (simB(d)) anim_stop(); draw(0); return; }
+    gphy R; geo_phy_n(&S.N, &R); int lp = S.N.sc == GN_GRA || S.N.sc == GN_VIR; double T = R.T, w = lp ? 6 : dmax(1.5, dmin(6, T));
+    NT += T / w * d; if (!lp && NT > T * (1 + .9 / w)) anim_stop();
+    draw(0); return;
+  }
   if (S.t == 'p') {                                  /* piston : va-et-vient, plus vite en rentrant (débit / surface) */
     gpis *y = &S.Y; y->s += y->dir * .012 * (y->dir > 0 ? 1 : dmin(3, gp_Ap(y) / gp_Aa(y)));
     if (y->s >= 1 || y->s <= 0) { y->s = dmax(0, dmin(1, y->s)); y->dir = -y->dir; if (on("push") || on("pull")) strcpy(S.hl[ti()], y->dir > 0 ? "push" : "pull"); }
@@ -1507,12 +1924,14 @@ static lv_obj_t *pe_dd2(const char *lab, const char *opts, int sel_, lv_event_cb
   lv_obj_add_event_cb(d, cb, LV_EVENT_VALUE_CHANGED, (void *)ud); return d;
 }
 static lv_obj_t *pe_dd(const char *lab, const char *opts, int sel_, lv_event_cb_t cb, intptr_t ud) { return pe_dd2(lab, opts, sel_, cb, ud, 1); }
-static lv_obj_t *pe_cb(const char *txt, int chk, lv_event_cb_t cb)
+static lv_obj_t *pe_cbu(const char *txt, int chk, lv_event_cb_t cb, intptr_t ud);
+static lv_obj_t *pe_cb(const char *txt, int chk, lv_event_cb_t cb) { return pe_cbu(txt, chk, cb, 0); }
+static lv_obj_t *pe_cbu(const char *txt, int chk, lv_event_cb_t cb, intptr_t ud)
 {
   pe_row(); lv_obj_t *c = lv_checkbox_create(PU.sc); char t[96]; geo_tr(t, sizeof t, txt); lv_checkbox_set_text(c, t);
   lv_obj_set_pos(c, 4, fy_ + 2); lv_obj_set_style_text_font(c, SMALL, 0); lv_obj_set_style_text_color(c, lv_color_hex(0xFFFFFF), 0);
   if (chk) lv_obj_add_state(c, LV_STATE_CHECKED);
-  lv_obj_add_event_cb(c, cb, LV_EVENT_VALUE_CHANGED, NULL); fy_ += 28; return c;
+  lv_obj_add_event_cb(c, cb, LV_EVENT_VALUE_CHANGED, (void *)ud); fy_ += 28; return c;
 }
 static lv_obj_t *pe_btn(const char *t, int x, int y, int w, lv_event_cb_t cb, intptr_t ud, int act)
 {
@@ -1523,8 +1942,12 @@ static lv_obj_t *pe_btn(const char *t, int x, int y, int w, lv_event_cb_t cb, in
 }
 static void pe_text(const char *utf8, uint32_t c) { pe_row(); lv_obj_t *l = pe_lbl(utf8, 4, fy_, AW - 16, c, SMALL); lv_obj_update_layout(l); fy_ += lv_obj_get_height(l) + 8; }
 
+static void nb_fill(void);
+static int nb_in(int i, double v);
+static double pu_getS(int i);
 static void pu_fill_pe(void)
 {
+  if (S.t == 'n' || S.t == 'b') { nb_fill(); return; }
   if (S.t == 'p') {
     gpis *y = &S.Y;
     for (int i = 0; i < PU.n; i++) { char k = PU.key[i];
@@ -1551,6 +1974,10 @@ static void pu_in_pe(lv_event_t *ev)
   lv_obj_t *ta = lv_event_get_target(ev); int i = 0; while (i < PU.n && PU.ta[i] != ta) i++;
   if (i >= PU.n) return;
   char k = PU.key[i]; double v = num(lv_textarea_get_text(ta));
+  if (S.t == 'n' || S.t == 'b') {
+    anim_stop(); if (!nb_in(i, k == 'g' ? v : pu_getS(i))) return;
+    pu_err(NULL); touch(); draw(0); pu_fill_pe(); return;
+  }
   if (S.t == 'p') {
     gpis *y = &S.Y; anim_stop();
     if (k == 'F') { const char *m = gp_force(y, v); if (m) { pu_err_tr(m); return; } }
@@ -1609,6 +2036,137 @@ static void pe_kbhide(lv_event_t *e)
   lv_obj_add_flag(PU.kb, LV_OBJ_FLAG_HIDDEN); lv_obj_set_height(PU.sc, AH - 34);
   for (int i = 0; i < PU.n; i++) lv_obj_remove_state(PU.ta[i], LV_STATE_FOCUSED);
 }
+
+/* ---- saisie Forces et Probabilités (n_*, b_* du HTML) */
+#define NLAB (G->nlab)
+static void pu_seti(int i, double v)                 /* inp() : écriture du champ, valeur exacte gardée */
+{
+  if (!PU.ta[i] || lv_obj_has_state(PU.ta[i], LV_STATE_FOCUSED)) return;
+  strncpy(PU.shown[i], gp_inp(v), 31); PU.shown[i][31] = 0; PU.raw[i] = v;
+  PU.busy = 1; lv_textarea_set_text(PU.ta[i], PU.shown[i]); PU.busy = 0;
+}
+static double pu_getS(int i) { const char *t = lv_textarea_get_text(PU.ta[i]); return strcmp(t, PU.shown[i]) ? gp_numS(t) : PU.raw[i]; }
+static void nb_fill(void)
+{
+  for (int i = 0; i < PU.n; i++) { char k = PU.key[i]; pu_seti(i, k == 'g' ? S.N.g : S.t == 'n' ? S.N.v[k - 'A'] : S.B.v[k - 'A']); }
+}
+static void nb_set(int k)                            /* paramètre k changé au clavier : il devient le point choisi */
+{
+  int kp[5], n = S.t == 'n' ? gn_par(S.N.sc, kp) : gb_par(S.B.sc, kp);
+  for (int i = 0; i < n; i++) if (kp[i] == k) *selp() = i;
+}
+static int nb_in(int i, double v)                    /* oninput de n_f, n_g, b_f ; 0 : refusé (message affiché) */
+{
+  char k = PU.key[i], m[200];
+  if (S.t == 'n') {
+    if (k == 'g') {
+      if (!(v >= .01 && v <= 300)) { pu_err_tr("g doit être entre 0,01 et 300 m/s²."); return 0; }
+      S.N.g = v; S.N.pl = 6; for (int j = 0; j < 6; j++) if (GN_PLG[j] == v) { S.N.pl = j; break; }
+      return 1;
+    }
+    const gnp *P = &GN_P[k - 'A'];
+    if (!(v >= P->lo && v <= P->hi)) { const char *a = gp_sci(P->lo), *b = gp_sci(P->hi); snprintf(m, sizeof m, "%s : entrez une valeur entre %s et %s %s.", P->nom, a, b, P->u); pu_err_tr(m); return 0; }
+    S.N.v[k - 'A'] = v; nb_set(k - 'A'); return 1;
+  }
+  gprob *y = &S.B; int q = k - 'A'; double a, b, s; gb_bl(y, q, &a, &b, &s);
+  if (q == BK_A || q == BK_Z || q == BK_MU || q == BK_SG) { a = GB_P[q].lo; b = GB_P[q].hi; }
+  if (!(v >= a && v <= b)) { const char *x = gp_n4(a), *z = gp_n4(b); snprintf(m, sizeof m, "%s : entrez une valeur entre %s et %s.", GB_P[q].nom, x, z); pu_err_tr(m); return 0; }
+  if (s == 1 && q != BK_A && q != BK_Z && q != BK_MU && v != floor(v)) { pu_err_tr("Entrez un nombre entier."); return 0; }
+  if ((q == BK_A && v > y->v[BK_Z]) || (q == BK_Z && v < y->v[BK_A])) { pu_err_tr("a doit être plus petit que b."); return 0; }
+  if ((q == BK_R && v == 0 && y->v[BK_B] == 0) || (q == BK_B && v == 0 && y->v[BK_R] == 0)) { pu_err_tr("L'urne ne peut pas être vide."); return 0; }
+  y->v[q] = v; nb_set(q); gb_fix(y); return 1;
+}
+static void nb_changed(int refit)                    /* scénario, exemple, case : figure et fenêtre refaites */
+{
+  anim_stop(); pu_err(NULL); touch(); tools_build(); draw(refit); lv_async_call(pe_rebuild, NULL);
+}
+static void nb_sc(lv_event_t *e)
+{
+  int v = (int)lv_dropdown_get_selected(lv_event_get_target(e)); *selp() = 0;
+  if (S.t == 'n') { S.N.sc = v; strcpy(S.hl[ti()], gn_hl0(v)); } else { S.B.sc = v; strcpy(S.hl[ti()], gb_hl0(v)); }
+  nb_changed(1);
+}
+static void nb_pl(lv_event_t *e) { int v = (int)lv_dropdown_get_selected(lv_event_get_target(e)); S.N.pl = v; if (v < 6) S.N.g = GN_PLG[v]; nb_changed(0); }
+static void nb_ev(lv_event_t *e) { S.B.ev = (int)lv_dropdown_get_selected(lv_event_get_target(e)); nb_changed(0); }
+static void nb_al(lv_event_t *e) { S.B.al = (int)lv_dropdown_get_selected(lv_event_get_target(e)); gb_fix(&S.B); nb_changed(0); }
+static void nb_cb(lv_event_t *e)
+{
+  int q = (int)(intptr_t)lv_event_get_user_data(e), c = lv_obj_has_state(lv_event_get_target(e), LV_STATE_CHECKED);
+  if (q == 0) S.B.re = c; else if (q == 1) S.B.nr = c; else S.B.bk = c;
+  gb_fix(&S.B); nb_changed(0);
+}
+/* exemples XN, XB : valeurs dans l'ordre des paramètres du scénario */
+static const struct { uint8_t sc, pl; const char *nm; double v[4]; } XN[] = {
+  {0, 0, "Pomme, 2 m", {2, .15}}, {0, 0, "Brique du 4e etage", {12, 2.5}}, {0, 1, "Marteau sur la Lune", {1.6, 1.3}}, {0, 0, "Tour de 300 m", {300, 1}},
+  {1, 0, "Caisse en bois", {30, .3, 20, 4}}, {1, 0, "Glace", {10, .03, 70, 20}}, {1, 0, "Bloc qui tient", {20, .5, 10, 5}},
+  {2, 0, "Ballon", {40, 20, 0, .43}}, {2, 0, "45\xC2\xB0, portee maximum", {45, 30, 0, 1}}, {2, 0, "Depuis un toit", {20, 12, 15, 1}}, {2, 1, "Golf sur la Lune", {45, 30, 0, .046}},
+  {3, 0, "Terre et Lune", {3.844e8, 5.972e24, 7.342e22}}, {3, 0, "Soleil et Terre", {1.496e11, 1.989e30, 5.972e24}}, {3, 0, "Vous sur la Terre", {6.371e6, 5.972e24, 70}},
+  {3, 0, "Deux boules de 100 kg", {1, 100, 100}}, {3, 0, "Station spatiale", {6.779e6, 5.972e24, 4.2e5}},
+  {4, 0, "Voiture, rond-point", {40, 25, 1200, 3}}, {4, 0, "Autoroute", {110, 600, 1200, 5}}, {4, 0, "Moto en virage", {90, 80, 250, 4}}, {4, 0, "Formule 1", {250, 120, 800, 2}}};
+static const struct { int8_t sc, ev, re, al, nr, bk; const char *nm; double v[4]; } XB[] = {
+  {0, 0, -1, -1, -1, -1, "Un 6", {1, 6}}, {0, 0, -1, -1, -1, -1, "Somme 7 avec 2 des", {2, 7}}, {0, 1, -1, -1, -1, -1, "Au moins 15 avec 3 des", {3, 15}},
+  {1, 0, -1, -1, -1, -1, "5 piles sur 10", {10, .5, 5}}, {1, 1, -1, -1, -1, -1, "QCM : 5 bons sur 10 au hasard", {10, .25, 5}}, {1, 1, -1, -1, -1, -1, "Pieces defectueuses", {12, .05, 1}},
+  {2, 0, 0, -1, -1, -1, "2 rouges sur 3", {5, 7, 3, 2}}, {2, 0, 1, -1, -1, -1, "Avec remise", {5, 7, 3, 2}}, {2, 1, 0, -1, -1, -1, "Au moins une rouge", {2, 18, 5, 1}},
+  {3, -1, -1, -1, -1, -1, "Test medical, cas rare", {.01, .95, .05}}, {3, -1, -1, -1, -1, -1, "Pieces de 2 machines", {.6, .02, .05}}, {3, -1, -1, -1, -1, -1, "A et B independants", {.4, .3, .3}},
+  {4, -1, -1, -1, -1, -1, "Entre -1 et +1 sigma", {0, 1, -1, 1}}, {4, -1, -1, -1, -1, -1, "Taille (170, 8)", {170, 8, 165, 180}}, {4, -1, -1, -1, -1, -1, "Resistances 100 Ohm", {100, 2, 95, 105}},
+  {5, -1, -1, -1, -1, -1, "2 parmi 5", {5, 2}}, {5, -1, -1, -1, -1, -1, "3 parmi 8", {8, 3}}, {5, -1, -1, -1, -1, -1, "Equipe de 5 sur 12", {12, 5}},
+  {6, -1, -1, 0, 0, 1, "PIN 4 chiffres, 3 essais", {4, 3, .2}}, {6, -1, -1, 0, 0, 1, "PIN 6 chiffres, 3 essais", {6, 3, .2}}, {6, -1, -1, 0, 0, 0, "Cadenas 3 molettes", {3, 100, .5}},
+  {6, -1, -1, 2, 0, 1, "Alphanumerique, 6", {6, 5, 1}}, {6, -1, -1, 3, 0, 0, "Mot de passe 8, ordinateur", {8, 1e6, 1e9}}, {6, -1, -1, 0, 1, 1, "4 chiffres differents", {4, 3, .2}}};
+static void nb_ex(lv_event_t *e)
+{
+  int i = (int)lv_dropdown_get_selected(lv_event_get_target(e)), kp[5], j = 0;
+  if (S.t == 'n') {
+    int n = gn_par(S.N.sc, kp); for (int x = 0; x < (int)(sizeof XN / sizeof XN[0]); x++) if (XN[x].sc == S.N.sc && j++ == i) {
+      for (int q = 0; q < n; q++) S.N.v[kp[q]] = XN[x].v[q];
+      S.N.pl = XN[x].pl; S.N.g = GN_PLG[XN[x].pl]; break; }
+  } else {
+    int n = gb_par(S.B.sc, kp); for (int x = 0; x < (int)(sizeof XB / sizeof XB[0]); x++) if (XB[x].sc == S.B.sc && j++ == i) {
+      for (int q = 0; q < n; q++) S.B.v[kp[q]] = XB[x].v[q];
+      if (XB[x].ev >= 0) S.B.ev = XB[x].ev;
+      if (XB[x].re >= 0) S.B.re = XB[x].re;
+      if (XB[x].al >= 0) S.B.al = XB[x].al;
+      if (XB[x].nr >= 0) S.B.nr = XB[x].nr;
+      if (XB[x].bk >= 0) S.B.bk = XB[x].bk;
+      gb_fix(&S.B); break; }
+  }
+  nb_changed(0);
+}
+static void nb_exdd(int n_)                          /* liste des exemples du scénario */
+{
+  char o[400] = ""; int sc = S.t == 'n' ? S.N.sc : S.B.sc, nx = S.t == 'n' ? (int)(sizeof XN / sizeof XN[0]) : (int)(sizeof XB / sizeof XB[0]);
+  for (int x = 0; x < nx; x++) { int s2 = S.t == 'n' ? XN[x].sc : XB[x].sc; if (s2 == sc) { if (*o) strcat(o, "\n"); strcat(o, S.t == 'n' ? XN[x].nm : XB[x].nm); } }
+  lv_obj_t *d = pe_dd2("Exemples", o, 0, nb_ex, 0, n_); lv_dropdown_set_text(d, "Choisir");
+}
+static void pu_nb(void)
+{
+  int kp[5];
+  if (S.t == 'n') {
+    gfor *N = &S.N; int n = gn_par(N->sc, kp);
+    pe_dd("Situation", "Poids et chute\nPlan incline\nTir\nAttraction G\nForce G", N->sc, nb_sc, 0);
+    for (int i = 0; i < n; i++) { const gnp *P = &GN_P[kp[i]]; if (*P->u) snprintf(NLAB[i], sizeof NLAB[i], "%s (%s)", P->nom, P->u); else snprintf(NLAB[i], sizeof NLAB[i], "%s", P->nom); pe_num(NLAB[i], (char)('A' + kp[i])); }
+    if (N->sc != GN_GRA && N->sc != GN_VIR) { pe_dd("Lieu", "Terre\nLune\nMars\nVenus\nJupiter\nSaturne\nAutre", N->pl, nb_pl, 0); pe_num("Pesanteur g (m/s²)", 'g'); }
+    nb_exdd(1);
+    pe_text("Animer : le mouvement au ralenti ou en accéléré. Glissez le point rouge pour changer la valeur choisie.", COL[K_DIM]);
+  } else {
+    gprob *B = &S.B; int n = gb_par(B->sc, kp);
+    pe_dd("Situation", "Des\nPieces\nUrne\nArbre (si... alors)\nLoi normale\nDenombrement\nCoffre a code", B->sc, nb_sc, 0);
+    for (int i = 0; i < n; i++) pe_num(GB_P[kp[i]].nom, (char)('A' + kp[i]));
+    if (B->sc <= GB_URN) pe_dd("Événement", "exactement (=)\nau moins (>=)\nau plus (<=)", B->ev, nb_ev, 0);
+    if (B->sc == GB_URN) pe_cbu("Avec remise (on remet la boule)", B->re, nb_cb, 0);
+    if (B->sc == GB_COF) {
+      pe_dd2("Type de code", "Chiffres (0 a 9)\nLettres (A a Z)\nAlphanumerique : chiffres + lettres\nAlphanumerique avec minuscules\nAvec symboles (94 caracteres)", B->al, nb_al, 0, 2);
+      pe_cbu("Sans répéter un caractère", B->nr, nb_cb, 1);
+      pe_cbu("Le coffre se bloque après k essais", B->bk, nb_cb, 2);
+    }
+    pe_row(); nb_exdd(2);
+    pe_text("Barres claires : calcul. Barres pleines : simulation au hasard (Animer).", COL[K_DIM]);
+  }
+  for (int i = 0; i < PU.n; i++) lv_textarea_set_accepted_chars(PU.ta[i], "0123456789.,-eE ");
+}
+/* clavier numérique avec « e » (5,972e24) */
+static const char *const KBM[] = {"1", "2", "3", "e", LV_SYMBOL_BACKSPACE, "\n", "4", "5", "6", "-", LV_SYMBOL_LEFT, "\n", "7", "8", "9", ",", LV_SYMBOL_RIGHT, "\n",
+                                  "0", ".", LV_SYMBOL_KEYBOARD, LV_SYMBOL_OK, ""};
+static const lv_buttonmatrix_ctrl_t KBC[] = {1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 1, 1, 1};
 static void pu_pe(void)
 {
   PU.err = pu_lbl("", 4, 4, COL[K_RED]); lv_obj_set_width(PU.err, AW - 78); lv_label_set_long_mode(PU.err, LV_LABEL_LONG_WRAP);
@@ -1617,7 +2175,8 @@ static void pu_pe(void)
   lv_obj_set_style_bg_opa(PU.sc, 0, 0); lv_obj_set_style_border_width(PU.sc, 0, 0); lv_obj_set_style_pad_all(PU.sc, 0, 0);
   lv_obj_set_style_pad_bottom(PU.sc, 8, 0); lv_obj_set_scroll_dir(PU.sc, LV_DIR_VER);
   fx_ = 0; fy_ = 0; int x, y;
-  if (S.t == 'p') {
+  if (S.t == 'n' || S.t == 'b') pu_nb();
+  else if (S.t == 'p') {
     gpis *Y = &S.Y;
     pe_place(1, &x, &y); pe_lbl("Sens", x, y, FCW - 6, COL[K_DIM], SMALL);
     pe_btn("Pousser", x, y + 15, 72, pe_dir, 1, Y->dir > 0); pe_btn("Tirer", x + 76, y + 15, 72, pe_dir, -1, Y->dir < 0);
@@ -1658,6 +2217,7 @@ static void pu_pe(void)
   PU.kb = lv_keyboard_create(pop); lv_keyboard_set_mode(PU.kb, LV_KEYBOARD_MODE_NUMBER);
   lv_obj_set_size(PU.kb, AW, AH - 118); lv_obj_align(PU.kb, LV_ALIGN_TOP_LEFT, 0, 118); lv_obj_add_flag(PU.kb, LV_OBJ_FLAG_HIDDEN);
   lv_keyboard_set_textarea(PU.kb, NULL);
+  if (S.t == 'n' || S.t == 'b') { lv_keyboard_set_map(PU.kb, LV_KEYBOARD_MODE_USER_1, KBM, KBC); lv_keyboard_set_mode(PU.kb, LV_KEYBOARD_MODE_USER_1); }
   lv_obj_add_event_cb(PU.kb, pe_kbhide, LV_EVENT_READY, NULL);
   lv_obj_add_event_cb(PU.kb, pe_kbhide, LV_EVENT_CANCEL, NULL);
   pu_fill_pe();
@@ -1724,7 +2284,7 @@ static void pu_build(void)
   pu_fill();
   lv_keyboard_set_textarea(PU.kb, PU.ta[0]); lv_obj_add_state(PU.ta[0], LV_STATE_FOCUSED);
 }
-static void popup(lv_event_t *e) { (void)e; if (S.t == 'p') anim_stop(); if (S.t == 'f' || S.t == 'i') { int f = aon; anim_stop(); if (f) draw(1); } pu_build(); }
+static void popup(lv_event_t *e) { (void)e; if (S.t == 'p') anim_stop(); if (S.t == 'n' || S.t == 'b') { anim_stop(); draw(0); } if (S.t == 'f' || S.t == 'i') { int f = aon; anim_stop(); if (f) draw(1); } pu_build(); }
 
 /* ---------------------------------------------------------------- sauvegarde 0:/geo.cfg */
 static int cfg_num(const char *v, double *o, double lim)   /* nombre fini, |v| <= lim */
@@ -1748,6 +2308,10 @@ static const struct { const char *k; double *v; double lo, hi; } CFD[] = {
 static const struct { const char *k; int *v; int lo, hi; } CFI[] = {
   {"ydir", &S.Y.dir, -1, 1}, {"ym", &S.Y.m, 0, 1}, {"ety", &S.E.ty, 0, 2}, {"eph", &S.E.ph, 1, 3}, {"eau", &S.E.au, 0, 1}, {"emat", &S.E.mat, 0, 1},
   {"eiso", &S.E.iso, 0, 1}, {"epo", &S.E.po, 0, 1}, {"egr", &S.E.gr, 1, 9}, {"est", &S.E.st, 0, 2}, {"epp", &S.E.pp, 1, 4}, {"eiea", &S.E.iea, 0, 1}};
+/* Forces et Probabilités : nombres écrits en entier (5.972e+24), bornes vérifiées après lecture */
+static const struct { const char *k; int *v; int lo, hi; } CFN[] = {
+  {"nsc", &S.N.sc, 0, 4}, {"npl", &S.N.pl, 0, 6}, {"bsc", &S.B.sc, 0, 6}, {"bev", &S.B.ev, 0, 2}, {"bre", &S.B.re, 0, 1}, {"bal", &S.B.al, 0, 4}, {"bnr", &S.B.nr, 0, 1}, {"bbk", &S.B.bk, 0, 1}};
+#define NCFN ((int)(sizeof CFN / sizeof CFN[0]))
 #define NCFD ((int)(sizeof CFD / sizeof CFD[0]))
 #define NCFI ((int)(sizeof CFI / sizeof CFI[0]))
 static void cfg_load(void)
@@ -1791,11 +2355,22 @@ static void cfg_load(void)
       for (int i = 0; i < NCFD; i++) if (!strcmp(l, CFD[i].k)) { double x; if (cfg_num(v, &x, 1e6) && x >= CFD[i].lo && x <= CFD[i].hi) *CFD[i].v = x; }
       for (int i = 0; i < NCFI; i++) if (!strcmp(l, CFI[i].k)) { int x = atoi(v); if (x >= CFI[i].lo && x <= CFI[i].hi) *CFI[i].v = x; }
     }
+    else if (l[0] == 'n' || l[0] == 'b') {
+      double x; int j = atoi(l + 2);
+      if (!strcmp(l, "ng")) { if (cfg_num(v, &x, 300) && x >= .01) S.N.g = x; }
+      else if (l[1] == 'v' && l[2] >= '0' && l[2] <= '9' && cfg_num(v, &x, 1e33)) {
+        if (l[0] == 'n' && j < NK_N && x >= GN_P[j].lo && x <= GN_P[j].hi) S.N.v[j] = x;
+        if (l[0] == 'b' && j < BK_NB && x >= GB_P[j].lo && x <= GB_P[j].hi) S.B.v[j] = x;
+      }
+      else for (int i = 0; i < NCFN; i++) if (!strcmp(l, CFN[i].k)) { int y = atoi(v); if (y >= CFN[i].lo && y <= CFN[i].hi) *CFN[i].v = y; }
+    }
   }
   if (S.Y.dir != 1) S.Y.dir = -1;
   if (S.Y.d >= S.Y.D) S.Y.d = 0;
   if (S.E.ph != 1) S.E.ph = 3;
   if (S.E.gr == 5 || S.E.gr == 7 || S.E.gr == 8) S.E.gr = 1;
+  if (S.N.pl < 6) S.N.g = GN_PLG[S.N.pl];
+  gb_fix(&S.B);
   sym_build();                                       /* équations illisibles : on les vide, ou on reprend celles du départ */
   for (int i = 0; i < 3; i++) { int ok = blank(S.C.fs[i]); for (int j = 0; j < nCL; j++) if (CL[j].i == i) ok = 1; if (!ok) S.C.fs[i][0] = 0; }
   if (!nCL) { strcpy(S.C.fs[0], "x^2 - 3"); strcpy(S.C.fs[1], "x/2 + 1"); S.C.fs[2][0] = 0; }
@@ -1827,6 +2402,10 @@ static void cfg_save(void)
   geo_fix(r, S.I.b, 10); n += snprintf(b + n, bsz - (size_t)n, "ib=%s\n", r);
   for (int i = 0; i < NCFD; i++) { geo_fix(r, *CFD[i].v, 10); n += snprintf(b + n, bsz - (size_t)n, "%s=%s\n", CFD[i].k, r); }
   for (int i = 0; i < NCFI; i++) n += snprintf(b + n, bsz - (size_t)n, "%s=%d\n", CFI[i].k, *CFI[i].v);
+  for (int i = 0; i < NCFN; i++) n += snprintf(b + n, bsz - (size_t)n, "%s=%d\n", CFN[i].k, *CFN[i].v);
+  n += snprintf(b + n, bsz - (size_t)n, "ng=%s\n", gp_js(S.N.g));
+  for (int i = 0; i < NK_N; i++) n += snprintf(b + n, bsz - (size_t)n, "nv%d=%s\n", i, gp_js(S.N.v[i]));
+  for (int i = 0; i < BK_NB; i++) n += snprintf(b + n, bsz - (size_t)n, "bv%d=%s\n", i, gp_js(S.B.v[i]));
   f_write(&f, b, (UINT)(n < (int)bsz ? n : (int)bsz - 1), &bw); f_close(&f);
 }
 
@@ -1840,7 +2419,7 @@ void geo_create(lv_obj_t *r, int w, int h, uint16_t *canvas_buf)
     if (ZA) { lv_free(ZA); ZA = NULL; }
     lv_obj_t *l = lv_label_create(root); lv_label_set_text(l, "geo : memoire insuffisante"); return;
   }
-  memset(G, 0, sizeof *G); gp_bufs(G->gpb); aon = 0; cal_ver = -1; list_n = 0;
+  memset(G, 0, sizeof *G); gp_bufs(G->gpb); aon = 0; cal_ver = -1; list_n = 0; NT = -1; rs ^= HAL_GetTick() * 2654435761u; if (!rs) rs = 1;
   cfg_load();
   dd = lv_dropdown_create(root); lv_obj_set_pos(dd, 2, 2); lv_obj_set_size(dd, 110, BAR - 4);
   lv_dropdown_set_options(dd, TABN);

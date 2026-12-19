@@ -54,6 +54,13 @@ static grow *row(grow *R, const char *id, const char *nom, const char *f, const 
   return R;
 }
 
+/* pour geo_fp.c */
+char *gp_nb(void) { return nb(); }
+char *gp_xbuf(void) { return T2 + 400; }
+void gp_sup(char *o, int k) { sup(o, k); }
+void gp_minus(char *s) { minus1(s); }
+void gp_row(grow *R, const char *id, const char *nom, const char *f, const char *calc, const char *v) { row(R, id, nom, f, calc, v); }
+
 /* ================================================================ Piston */
 double gp_Ap(const gpis *y) { return PI * y->D * y->D / 400; }
 double gp_Aa(const gpis *y) { return PI * (y->D * y->D - y->d * y->d) / 400; }

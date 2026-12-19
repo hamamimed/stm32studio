@@ -165,6 +165,7 @@ static const char *supc(unsigned c)                    /* exposants */
     case 0x2074: return "4"; case 0x2075: return "5"; case 0x2076: return "6"; case 0x2077: return "7";
     case 0x2078: return "8"; case 0x2079: return "9"; case 0x207A: return "+"; case 0x207B: return "-";
     case 0x207F: return "n"; case 0x1D58: return "u"; case 0x1D5B: return "v";
+    case 0x1D4F: return "k"; case 0x1D57: return "t"; case 0x1D38: return "L";
   }
   return NULL;
 }
@@ -187,6 +188,8 @@ static const char *trc(unsigned c)
     case 0x2192: return "->"; case 0x21D2: return "=>"; case 0x2197: return "/"; case 0x2198: return "\\";
     case 0x2032: return "'"; case 0x221E: return "inf"; case 0x211D: return "R"; case 0x2205: return "vide";
     case 0x2016: return "||"; case 0x2026: return "..."; case 0x222B: return "int"; case 0x152: return "OE"; case 0x153: return "oe";
+    case 0x3BC: return "mu"; case 0x3C3: return "sigma"; case 0x3A6: return "Phi"; case 0x3A9: return "Ohm"; case 0x100: return "nonA";
+    case 0x2229: return " et "; case 0x2022: return "*"; case 0x2190: return "<-";
   }
   if (c >= 0x2080 && c <= 0x2089) { static const char *const D[] = {"0","1","2","3","4","5","6","7","8","9"}; return D[c - 0x2080]; }
   return "?";
@@ -208,6 +211,7 @@ void geo_tr(char *o, size_t sz, const char *s)
       else { PUT("^("); PUT(run); PUT(")"); }
       p = q; continue;
     }
+    if (c == 0x304 && k > 0 && k + 3 < sz) { char pr = o[k - 1]; memcpy(o + k - 1, "non", 3); k += 2; o[k++] = pr; p += l; continue; }   /* lettre + macron : contraire */
     if (c == 0x3C0) { PUT("pi"); if (p[l] >= 'a' && p[l] <= 'z') PUT("*"); p += l; continue; }
     PUT(trc(c)); p += l;
   }

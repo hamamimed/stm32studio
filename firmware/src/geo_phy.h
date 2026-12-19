@@ -5,7 +5,7 @@
 #define GEO_PHY_H
 #include "geo_calc.h"
 
-#define GP_BUFSZ (24 * 64 + 800)
+#define GP_BUFSZ (24 * 64 + 800 + 800)
 void gp_bufs(void *p);          /* zone de travail de GP_BUFSZ octets, à donner avant tout calcul */
 
 /* nombres comme le HTML */
@@ -15,6 +15,11 @@ const char *gp_nf(double x);    /* nf.format() */
 const char *gp_big(double x);   /* big() */
 const char *gp_sci(double x);   /* sci() */
 double gp_round(double x);      /* Math.round */
+char *gp_nb(void);
+char *gp_xbuf(void);            /* 800 octets de plus pour geo_fp */              /* tampon tournant de 64 octets */
+void gp_sup(char *o, int k);    /* sup() : exposant Unicode */
+void gp_minus(char *s);         /* .replace('-', '−') */
+void gp_row(grow *R, const char *id, const char *nom, const char *f, const char *calc, const char *v);
 
 /* ---- Piston (S.Y) ---- */
 typedef struct { double P, D, d, c, r, q, s; int dir; int m; double pm; } gpis;   /* m : 0 = pression, 1 = diamètre */

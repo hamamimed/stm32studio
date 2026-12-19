@@ -93,7 +93,8 @@ int geo_shortest(char *d, double ax)
     int ex = e10 + 1 - p;                            /* ax ~ m x 10^ex, m de p chiffres */
     double m0 = floor(ax / pow(10, ex) + .5), bd = 0; uint64_t best = 0;
     if (m0 < 1 || m0 >= 1.8e19) continue;
-    for (int kk = -2; kk <= 2; kk++) {               /* entiers exacts : au-delà de 2^53 un double les arrondit */
+    int kw = p >= 16 ? 64 : 2;                       /* à 16-17 chiffres, ax / 10^ex est approché à quelques dizaines près */
+    for (int kk = -kw; kk <= kw; kk++) {             /* entiers exacts : au-delà de 2^53 un double les arrondit */
       uint64_t m = (uint64_t)m0 + (uint64_t)(int64_t)kk; if (m < 1) continue;
       char s[48]; int q = u64s(s, m), e = ex;
       s[q++] = 'e'; if (e < 0) { s[q++] = '-'; e = -e; }
@@ -128,6 +129,12 @@ void geo_fmt(char *o, double x, int p)
 {
   if (isnan(x)) { strcpy(o, "NaN"); return; }
   if (isinf(x)) { strcpy(o, x < 0 ? "-\xE2\x88\x9E" : "\xE2\x88\x9E"); return; }
+  if (fabs(x) >= 1e15) {                             /* entier : écriture la plus courte complétée de zéros, comme Intl */
+    char d[24], *q = o; int P = geo_shortest(d, fabs(x)), n = (int)strlen(d);
+    if (x < 0) *q++ = '-';
+    for (int i = 0; i < P; i++) { if (i && (P - i) % 3 == 0) *q++ = ' '; *q++ = i < n ? d[i] : '0'; }
+    *q = 0; return;
+  }
   put(o, x < 0, rnd(fabs(x), p), p);
 }
 /* Intl fr-FR, maximumSignificantDigits ns : arrondi de l'écriture la plus courte */

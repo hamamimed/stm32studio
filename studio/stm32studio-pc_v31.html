@@ -133,6 +133,7 @@ button.on{background:var(--acc);color:#000;border-color:var(--acc)}
   <button id="bConn" title="Port COM virtuel du ST-Link (Web Serial, Chrome/Edge)">🔌 Connecter USB</button>
   <button id="bLive" title="Afficher sur les fils les valeurs envoyées par la carte">Debug live</button>
   <button id="bUp" title="Envoyer le programme au firmware STM32 Studio (enregistré en flash, sans recompiler)">⬆ Téléverser</button>
+  <button id="bShot" title="Capture de l'écran de la carte (par le réseau ou l'USB) : aperçu, puis enregistrement en PNG">📷 Capture</button>
   <span class="sep"></span>
   <button id="bZip" title="Télécharger les fichiers C à ajouter au projet STM32CubeIDE">⬇ Exporter C (.zip)</button>
   <label style="color:var(--mut);margin-left:6px">Cycle <input id="cyc" type="number" min="1" max="1000" style="width:60px"> ms</label>
@@ -1768,21 +1769,18 @@ function addHome(){
 }
 function exampleMenu(){
   newProject();P.screen.bg='#0e1116';
-  const apps=[['voiture','Voiture OBD','#ef6c00'],['chrono','0-100 km/h','#0277bd'],['conso','Conso','#00897b'],['trajets','Trajets','#f57c00'],['mp3','MP3','#8e24aa'],
-    ['radio','Radio','#6a1b9a'],['video','Video','#5e35b1'],['photos','Photos','#1e88e5'],['dicta','Dictaphone','#c62828'],['horloge','Horloge','#0288d1'],
-    ['calc','Calcul','#26a69a'],['oscillo','Oscillo','#ad1457'],['dessin','Dessin','#d81b60'],['snake','Snake','#43a047'],['morpion','Morpion','#3949ab'],
-    ['briques','Briques','#ef6c00'],['esp32','ESP32','#00838f'],['demo','Demo','#546e7a'],['geomenu','Geometrie','#7cb342']];
-  P.widgets=[{id:'titre',type:'label',x:10,y:6,w:456,h:26,text:'STM32 Studio - applications',color:'#ffffff',font:20}];
-  apps.forEach(([k,t,c],i)=>{P.widgets.push({id:'b_'+k,type:'button',x:6+(i%5)*95,y:36+Math.floor(i/5)*59,w:89,h:54,text:t,color:c,font:14})});
-  apps.forEach(([k],i)=>{const b=addBlock('HMI_BTN',20,40+i*90,{w:'b_'+k}),g=addBlock('GOTO_APP',240,40+i*90,{file:'1:/apps/'+k+'.stp'});P.wires.push({f:b.id,o:0,t:g.id,i:0})});
-}
-function exampleGeoMenu(){
-  newProject();P.screen.bg='#0e1116';
-  const apps=[['geo','Tout (10)','#7cb342'],['cercle','Cercle','#1e88e5'],['triangle','Triangle','#1e88e5'],['trigo','Trigo','#1e88e5'],['theoremes','Theoremes','#1e88e5'],
-    ['courbes','Courbes','#00897b'],['integrale','Integrale','#00897b'],['piston','Piston','#ef6c00'],['elec','Electricite','#ef6c00'],['forces','Forces','#8e24aa'],['probas','Probas','#8e24aa']];
-  P.widgets=[{id:'titre',type:'label',x:10,y:6,w:380,h:26,text:'Cercle et triangles',color:'#ffffff',font:20}];
-  apps.forEach(([k,t,c],i)=>{P.widgets.push({id:'b_'+k,type:'button',x:6+(i%4)*118,y:36+Math.floor(i/4)*78,w:112,h:72,text:t,color:c,font:14})});
-  apps.forEach(([k],i)=>{const b=addBlock('HMI_BTN',20,40+i*90,{w:'b_'+k}),g=addBlock('GOTO_APP',240,40+i*90,{file:'1:/apps/'+k+'.stp'});P.wires.push({f:b.id,o:0,t:g.id,i:0})});
+  const apps=[['voiture','Voiture','#ef6c00'],['chrono','0-100','#0277bd'],['conso','Conso','#00897b'],['trajets','Trajets','#f57c00'],['mp3','MP3','#8e24aa'],['radio','Radio','#6a1b9a'],
+    ['video','Video','#5e35b1'],['photos','Photos','#1e88e5'],['dicta','Dicta','#c62828'],['horloge','Horloge','#0288d1'],['calc','Calcul','#26a69a'],['oscillo','Oscillo','#ad1457'],
+    ['dessin','Dessin','#d81b60'],['snake','Snake','#43a047'],['morpion','Morpion','#3949ab'],['briques','Briques','#ef6c00'],['esp32','ESP32','#00838f'],['demo','Demo','#546e7a']];
+  /* groupe Géométrie : l'appli complète et ses 10 onglets, chacun une appli à part */
+  const geo=[['geo','Geo (tout)','#558b2f'],['cercle','Cercle','#7cb342'],['triangle','Triangle','#7cb342'],['trigo','Trigo','#7cb342'],['theoremes','Theoreme','#7cb342'],['courbes','Courbes','#7cb342'],
+    ['integrale','Integrale','#7cb342'],['piston','Piston','#7cb342'],['elec','Electricite','#7cb342'],['forces','Forces','#7cb342'],['probas','Probas','#7cb342']];
+  P.widgets=[{id:'titre',type:'label',x:10,y:6,w:400,h:26,text:'STM32 Studio - applications',color:'#ffffff',font:20},
+    {id:'g_geo',type:'rect',x:1,y:176,w:478,h:96,color:'#1b2a12',radius:6,border:1,bcolor:'#7cb342'}];
+  const at=(i,y0)=>({x:4+(i%6)*79,y:y0+Math.floor(i/6)*47,w:76,h:44});
+  apps.forEach(([k,t,c],i)=>P.widgets.push({id:'b_'+k,type:'button',...at(i,36),text:t,color:c,font:14}));
+  geo.forEach(([k,t,c],i)=>P.widgets.push({id:'b_'+k,type:'button',...at(i,180),text:t,color:c,font:14}));
+  [...apps,...geo].forEach(([k],i)=>{const b=addBlock('HMI_BTN',20,40+i*90,{w:'b_'+k}),g=addBlock('GOTO_APP',240,40+i*90,{file:'1:/apps/'+k+'.stp'});P.wires.push({f:b.id,o:0,t:g.id,i:0})});
 }
 function exampleMp3App(){
   newProject();P.screen.bg='#120e1a';
@@ -1833,7 +1831,7 @@ function exampleBuiltin(k){
   P.widgets=[{id:'titre',type:'label',x:8,y:4,w:380,h:26,text:a[1].normalize('NFD').replace(/[\u0300-\u036f]/g,''),color:'#ffffff',font:20},
     {id:'appli',type:'app',x:0,y:32,w:480,h:240,color:{chrono:'#29b6f6',conso:'#26a69a',trajets:'#ffa726',photos:'#42a5f5',dicta:'#ef5350',radio:'#ab47bc',horloge:'#29b6f6',dessin:'#ec407a',snake:'#66bb6a',morpion:'#5c6bc0',briques:'#ffa726'}[k]||'#29b6f6',font:14,value:2,text:k==='conso'?'conso cyl=1.4 prix=2.525':k}];
 }
-const APPS=[['menu','Menu',exampleMenu],['geomenu','Menu géométrie',exampleGeoMenu],['calc','Calculatrice',exampleCalc],['mp3','Lecteur MP3',exampleMp3App],['video','Lecteur vidéo',exampleVideoApp],['oscillo','Oscilloscope',exampleOscillo],['voiture','Tableau de bord voiture',exampleCar],['demo','Démo',demo],...BAPPS.map(a=>[a[0],a[1],()=>exampleBuiltin(a[0])])];
+const APPS=[['menu','Menu',exampleMenu],['calc','Calculatrice',exampleCalc],['mp3','Lecteur MP3',exampleMp3App],['video','Lecteur vidéo',exampleVideoApp],['oscillo','Oscilloscope',exampleOscillo],['voiture','Tableau de bord voiture',exampleCar],['demo','Démo',demo],...BAPPS.map(a=>[a[0],a[1],()=>exampleBuiltin(a[0])])];
 async function installApps(){
   if(!writer&&!netBase()){toast('Connecte d\'abord la carte (🔌 USB ou réseau)');return}
   if(!confirm('Installer les '+APPS.length+' applications dans la flash de la carte (1:/apps) ?\n\n'+APPS.map(a=>a[1]).join(', ')+'.\nChaque application a un bouton « Menu » en haut à droite.\nLes applis voiture utilisent le pont ESP8266 (à changer dans l\'appli si besoin).'))return;
@@ -1902,6 +1900,24 @@ $('bSend').onclick=()=>{serialSend($('cmd').value+'\n');$('cmd').value=''};
 $('cmd').onkeydown=e=>{if(e.key==='Enter')$('bSend').click()};
 $('bClr').onclick=()=>$('clog').innerHTML='';
 $('bUp').onclick=upload;
+/* ================= Capture de l'écran de la carte ================= */
+async function shotGet(){const nb=netBase();
+  if(nb){const r=await netFetch(nb+'/api/shot',null,15000);   /* 404 : firmware avant la v67 (capture par l'USB seulement) */
+    if(r){const x=await xhr('GET',nb+'/f/'+encPath('0:/shot.bmp'),null,null,'blob');if(x)return x.response}
+    if(!writer)return null}
+  if(!writer){toast('Connecte d\'abord la carte (🔌 USB ou réseau)');return null}
+  const r=await fsCmd('@SHOT',/^@(OK capture|ERR)/,8000);if(!r||r.startsWith('@ERR')){toast('Capture impossible'+(r?' : '+r.replace(/^@ERR\s*/,''):''));return null}
+  const p=EX.path;EX.path='0:';try{return await exRead({name:'shot.bmp',size:66+480*272*2})}finally{EX.path=p}}
+async function shotShow(){const bt=$('bShot');if(bt.disabled)return;bt.disabled=true;let b;try{b=await shotGet()}finally{bt.disabled=false}if(!b)return;
+  let png;try{const im=await createImageBitmap(b),c=document.createElement('canvas');c.width=im.width;c.height=im.height;c.getContext('2d').drawImage(im,0,0);png=await new Promise(r=>c.toBlob(r,'image/png'))}catch(e){toast('Image illisible');return}
+  const u=URL.createObjectURL(png),t=new Date(),z=n=>String(n).padStart(2,'0'),nm=`capture_${t.getFullYear()}${z(t.getMonth()+1)}${z(t.getDate())}_${z(t.getHours())}${z(t.getMinutes())}${z(t.getSeconds())}.png`;
+  document.querySelector('.modal.shot')?.remove();
+  const d=document.createElement('div');d.className='modal shot';
+  d.innerHTML=`<div class="mbox" style="width:auto;max-width:96vw"><h3>Écran de la carte</h3><img src="${u}" style="display:block;width:min(960px,90vw);image-rendering:pixelated;border:1px solid #3a4050;border-radius:4px">
+    <div style="display:flex;gap:8px;margin-top:10px"><button class="pri" data-a="s">💾 Enregistrer ${nm}</button><button data-a="r">📷 Nouvelle capture</button><button data-a="c">Fermer</button></div></div>`;
+  d.onclick=e=>{const a=e.target.closest('button')?.dataset.a;if(e.target===d||a==='c'){d.remove();URL.revokeObjectURL(u)}else if(a==='s')download(png,nm);else if(a==='r'){d.remove();URL.revokeObjectURL(u);shotShow()}};
+  document.body.appendChild(d)}
+$('bShot').onclick=shotShow;
 $('bApps').onclick=installApps;
 /* ---------- programmation de l'ESP8266 ----------
    par la carte : le .bin est copié dans 1:/esp puis la carte le programme (commande @ESPFLASH, ESP8266 sur CN13) ;

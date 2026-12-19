@@ -4,7 +4,7 @@ Studio de programmation par blocs (logique + écran tactile + audio) pour la car
 **STM32F746G-DISCO**, et son firmware interpréteur.
 
 ```
-studio/stm32studio-pc_v30.html   éditeur (Chrome ou Edge sur PC)
+studio/stm32studio-pc_v31.html   éditeur (Chrome ou Edge sur PC)
 firmware/                       firmware C HAL + LVGL v9 (compilé par GitHub Actions)
 ```
 
@@ -37,7 +37,7 @@ capture audio — sans câble USB. (Web Serial n'est pas disponible sur une page
 
 **Par USB** :
 
-1. Ouvrir `studio/stm32studio-pc_v30.html` dans Chrome ou Edge.
+1. Ouvrir `studio/stm32studio-pc_v31.html` dans Chrome ou Edge.
 2. Dessiner le schéma (onglet Logique) et l'écran (onglet Écran 480×272). ▶ Simuler pour tester sur le PC.
 3. 🔌 **Connecter USB** → choisir « STLink Virtual COM Port ».
 4. ⬆ **Téléverser** : le programme est envoyé, enregistré en flash et lancé tout de suite.
@@ -69,7 +69,7 @@ OBD des applis voiture (0 CAN, 1 WiFi par l'Ethernet, 2 pont ESP8266).
 | `dessin` | dessin au doigt, 8 couleurs, 3 tailles, enregistrement BMP dans `0:/Dessins` |
 | `snake`, `morpion`, `briques` | jeux tactiles (le morpion joue contre la carte) |
 | `geo` | Cercle et triangles (firmware 4.9) : figure à gauche, formules à droite ; toucher une formule la colore en rouge sur la figure ; points rouges à glisser au doigt ; **Saisir** ouvre un clavier ; **Animer** sur les onglets animés. 10 onglets : Cercle, Triangle, Trigo, Théorèmes (8, animés), Courbes (f, g, h tapées, zoom et déplacement au doigt, tangente, zéros, extremums, dérivée), Intégrale (rectangles / trapèzes animés), Piston/vérin, Électricité (courant, câble selon les tableaux CEI, disjoncteur, contacteur, relais, condensateurs), Forces (chute, plan incliné, tir, gravitation, force G, animés), Probabilités (dés, pièces, urne, arbre, loi normale, dénombrement, coffre à code, avec simulation). État dans `0:/geo.cfg`. Dans le simulateur du studio, la page HTML d'origine s'affiche. Formules vérifiées contre la page HTML d'origine : `firmware/tools/geo_test` |
-| `cercle` `triangle` `trigo` `theoremes` `courbes` `integrale` `piston` `elec` `forces` `probas` | un seul onglet de `geo`, sans menu des onglets, à **n'importe quelle taille** : dans l'éditeur d'écran, bouton **+ Géométrie** puis choisir l'onglet et redimensionner. Liste des formules à droite à partir de 300 px de large (en petit sous 420 px), figure seule en dessous ; Saisir s'ouvre alors en plein écran. Le bloc **Valeur de géométrie** (catégorie Formules) donne le nombre affiché par la formule touchée (n = 0) ou par la ligne n, et le nombre de lignes. Menu de la carte : bouton Géométrie → sous-menu des 10 onglets |
+| `cercle` `triangle` `trigo` `theoremes` `courbes` `integrale` `piston` `elec` `forces` `probas` | un seul onglet de `geo`, sans menu des onglets, à **n'importe quelle taille** : dans l'éditeur d'écran, bouton **+ Géométrie** puis choisir l'onglet et redimensionner. Liste des formules à droite à partir de 300 px de large (en petit sous 420 px), figure seule en dessous ; Saisir s'ouvre alors en plein écran. Le bloc **Valeur de géométrie** (catégorie Formules) donne le nombre affiché par la formule touchée (n = 0) ou par la ligne n, et le nombre de lignes. Menu de la carte (📲 Applis carte) : groupe Géométrie de 11 boutons (geo complète + les 10 onglets) |
 
 ### Coprocesseur ESP32 (firmware 4.1)
 

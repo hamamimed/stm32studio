@@ -835,7 +835,7 @@ static void info(void)
 static char fw2_path[100]; static uint32_t fw2_t0;
 
 /* @SHOT : copie l'image affichée (adresse lue dans le LTDC) dans 0:/shot.bmp */
-static void shot(void)
+static int shot(void)
 {
   static FIL f; UINT bw;
   static const uint8_t hd[66] = { 'B', 'M', 0x42, 0xFC, 0x03, 0, 0, 0, 0, 0, 66, 0, 0, 0,      /* 66 + 480*272*2 octets */
@@ -843,11 +843,13 @@ static void shot(void)
     0, 0xFC, 0x03, 0, 0x13, 0x0B, 0, 0, 0x13, 0x0B, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
     0, 0xF8, 0, 0, 0xE0, 0x07, 0, 0, 0x1F, 0, 0, 0 };                                         /* masques RGB565 */
   const uint8_t *fb = (const uint8_t *)LTDC_Layer1->CFBAR;
-  if (!fs_ready("0:") || f_open(&f, "0:/shot.bmp", FA_WRITE | FA_CREATE_ALWAYS) != FR_OK) { say("@ERR capture : microSD", NULL); return; }
+  if (!fs_ready("0:") || f_open(&f, "0:/shot.bmp", FA_WRITE | FA_CREATE_ALWAYS) != FR_OK) { say("@ERR capture : microSD", NULL); return 0; }
   int ok = f_write(&f, hd, sizeof hd, &bw) == FR_OK && bw == sizeof hd && f_write(&f, fb, 480u * 272u * 2u, &bw) == FR_OK && bw == 480u * 272u * 2u;
   ok = f_close(&f) == FR_OK && ok;
   say(ok ? "@OK capture 0:/shot.bmp" : "@ERR capture : ecriture", NULL);
+  return ok;
 }
+int interp_shot(void) { return shot(); }   /* bouton Capture du studio par le réseau (GET /api/shot) */
 
 static void command(char *l)
 {

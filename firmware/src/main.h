@@ -168,5 +168,6 @@ void port_init(void);
 void interp_init(void);
 void interp_poll(void);
 void interp_feed(const char *d, uint32_t n);     /* commandes reçues par HTTP */
+int  interp_shot(void);                          /* capture de l'écran -> 0:/shot.bmp, 1 = réussie */
 
 #endif

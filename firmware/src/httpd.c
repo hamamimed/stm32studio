@@ -315,6 +315,11 @@ static void handle(conn_t *c, char *body, uint32_t blen)
     respond(c, 200, "text/html; charset=utf-8", studio_html_gz_len, (const char *)studio_html_gz);
     return;
   }
+  if (!strcmp(path, "/api/shot")) {                 /* capture de l'écran -> 0:/shot.bmp, puis GET /f/0:/shot.bmp */
+    if (xowner >= 0) { respond_json(c, 503, "{\"err\":99}"); return; }
+    int ok = interp_shot(); respond_json(c, ok ? 200 : 500, ok ? "{\"ok\":1}" : "{\"err\":1}");
+    return;
+  }
   if (!strcmp(path, "/api/rx") && !strcmp(m, "POST")) {
     c->sink = 1; c->got = 0; c->mode = M_BODY;
     if (!c->clen) { respond_json(c, 200, "{\"ok\":1}"); return; }

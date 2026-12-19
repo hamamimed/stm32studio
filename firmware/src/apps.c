@@ -862,7 +862,11 @@ static void esp32_poll(void)
 }
 
 /* ================================================================ GEO (Cercle et triangles, geo.c) */
-static void geo_app_create(void) { geo_create(root, AW, AH, CBUF); }
+static void geo_app_create(void) { geo_tab(0); geo_create(root, AW, AH, CBUF); }
+/* un onglet seul, sans menu des onglets (n'importe quelle taille : élément d'écran « Application ») */
+#define GEO1(n, t) static void n(void) { geo_tab(t); geo_create(root, AW, AH, CBUF); }
+GEO1(geo_c, 'c') GEO1(geo_t, 't') GEO1(geo_g, 'g') GEO1(geo_h, 'h') GEO1(geo_f, 'f')
+GEO1(geo_i, 'i') GEO1(geo_p, 'p') GEO1(geo_e, 'e') GEO1(geo_n, 'n') GEO1(geo_b, 'b')
 
 /* ================================================================ cadre */
 typedef struct { const char *name; void (*create)(void); void (*poll)(void); } app_t;
@@ -872,6 +876,9 @@ static const app_t APPS[] = {
   {"horloge", horloge_create, horloge_poll}, {"dessin", dessin_create, NULL},
   {"snake", snake_create, snake_poll}, {"morpion", morpion_create, NULL}, {"briques", briques_create, briques_poll},
   {"esp32", esp32_create, esp32_poll}, {"geo", geo_app_create, geo_poll},
+  {"cercle", geo_c, geo_poll}, {"triangle", geo_t, geo_poll}, {"trigo", geo_g, geo_poll}, {"theoremes", geo_h, geo_poll},
+  {"courbes", geo_f, geo_poll}, {"integrale", geo_i, geo_poll}, {"piston", geo_p, geo_poll}, {"elec", geo_e, geo_poll},
+  {"forces", geo_n, geo_poll}, {"probas", geo_b, geo_poll},
 };
 
 lv_obj_t *app_create(lv_obj_t *scr, int x, int y, int w, int h, const char *name, uint32_t col, int param)
@@ -894,7 +901,7 @@ lv_obj_t *app_create(lv_obj_t *scr, int x, int y, int w, int h, const char *name
 void app_reset(void)
 {
   if (app == 4 && DI.rec) di_do_toggle();                    /* dictaphone : termine le fichier */
-  if (app >= 0 && APPS[app].create == geo_app_create) geo_leave();   /* geo : sauvegarde 0:/geo.cfg */
+  if (app >= 0 && APPS[app].poll == geo_poll) geo_leave();   /* geo : sauvegarde 0:/geo.cfg */
   app = -1; root = cv = NULL;
 }
 

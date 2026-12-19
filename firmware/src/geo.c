@@ -80,7 +80,8 @@ static void defaults(void)
 static lv_obj_t *root, *cv, *list, *say, *tools, *dd, *pop, *animb;
 static struct { int on, dir; uint32_t t; } anim;
 static uint16_t *buf;
-static int AW, AH, W, H;
+static int AW, AH, W, H, PW, PH;          /* zone de l'appli, figure, fenêtres de saisie */
+static char fixt, tcfg, nlist;             /* nlist : liste étroite (élément d'écran), le nom sur sa ligne */                    /* onglet imposé (applis cercle, triangle…), onglet de geo.cfg */
 static double k = 30, ky = 30, ox, oy, step = 1;           /* ky : échelle verticale (Courbes, Intégrale) */
 static gpt HP[5]; static int nhp;
 static struct { int on, i, go, m; lv_coord_t x, y; float hx, hy; double gx, gox, goy, v; } drag;
@@ -1311,9 +1312,9 @@ static void list_build(void)
     lv_obj_add_event_cb(r, list_ev, LV_EVENT_CLICKED, (void *)(intptr_t)i);
     static const uint32_t cc[5] = {0xEEF1F6, 0x7FBCF2, 0xEEF1F6, 0xA9B2C0, 0xEEF1F6};
     for (int j = 0; j < 5; j++) {
-      lv_obj_t *l = lv_label_create(r); lv_obj_set_style_text_font(l, FONT, 0);
+      lv_obj_t *l = lv_label_create(r); lv_obj_set_style_text_font(l, nlist ? SMALL : FONT, 0);
       lv_obj_set_style_text_color(l, lv_color_hex(cc[j]), 0); lv_label_set_text(l, "");
-      if (j == 0) lv_obj_set_flex_grow(l, 1); else if (j > 1) lv_obj_set_width(l, LV_PCT(100));
+      if (j == 0 && !nlist) lv_obj_set_flex_grow(l, 1); else if (j != 1) lv_obj_set_width(l, LV_PCT(100));
       if (j == 4) lv_obj_add_flag(l, LV_OBJ_FLAG_HIDDEN);
       if (j == 0) lv_label_set_long_mode(l, LV_LABEL_LONG_WRAP);
     }
@@ -1867,12 +1868,12 @@ static lv_obj_t *pu_dd(const char *opts, int x, int y, int w)
 static void pu_fi(void)
 {
   if (S.t == 'f') {
-    int fw = (AW - 70 - 3 * 14) / 3;
+    int fw = (PW - 70 - 3 * 14) / 3;
     for (int i = 0; i < 3; i++) { char nm[2] = {"fgh"[i], 0}; pu_lbl(nm, 4 + i * (fw + 14), 9, COL[CCOL[i]]); PU.ta[i] = pu_ta(16 + i * (fw + 14), 2, fw, 63); }
     pu_lbl("x de", 4, 45, COL[K_DIM]); PU.ta[3] = pu_ta(38, 36, 64, 23);
     pu_lbl("a", 108, 45, COL[K_DIM]); PU.ta[4] = pu_ta(118, 36, 64, 23);
     PU.exd = pu_dd(QXN, 188, 36, 170);
-    pu_btn("Integrer", 364, 36, AW - 368, 32, pu_go, 0, 0x2A3442);
+    pu_btn("Integrer", 364, 36, PW - 368, 32, pu_go, 0, 0x2A3442);
   } else {
     pu_lbl("f(x) =", 4, 9, COL[K_DIM]); PU.ta[0] = pu_ta(50, 2, 200, 63);
     pu_lbl("a", 256, 9, COL[K_DIM]); PU.ta[1] = pu_ta(266, 2, 66, 23);
@@ -1880,13 +1881,13 @@ static void pu_fi(void)
     PU.nl = pu_lbl("", 4, 45, 0xFFFFFF);
     PU.sl = lv_slider_create(pop); lv_obj_set_pos(PU.sl, 70, 46); lv_obj_set_size(PU.sl, 150, 12);
     lv_slider_set_range(PU.sl, 1, 60); lv_obj_add_event_cb(PU.sl, pu_n, LV_EVENT_VALUE_CHANGED, NULL);
-    PU.exd = pu_dd(XSN, 236, 36, AW - 240);
+    PU.exd = pu_dd(XSN, 236, 36, PW - 240);
   }
-  PU.err = pu_lbl("", 4, 71, COL[K_RED]); lv_obj_set_width(PU.err, AW - 8); lv_label_set_long_mode(PU.err, LV_LABEL_LONG_DOT);
-  int bw = (AW - 4) / 12;
+  PU.err = pu_lbl("", 4, 71, COL[K_RED]); lv_obj_set_width(PU.err, PW - 8); lv_label_set_long_mode(PU.err, LV_LABEL_LONG_DOT);
+  int bw = (PW - 4) / 12;
   for (int i = 0; i < 12; i++) pu_btn(KEYL[i], 2 + i * bw, 88, bw - 3, 24, pu_key, i, 0x2A3442);
   PU.kb = lv_keyboard_create(pop); lv_keyboard_set_mode(PU.kb, LV_KEYBOARD_MODE_TEXT_LOWER);
-  lv_obj_set_size(PU.kb, AW, AH - 114); lv_obj_align(PU.kb, LV_ALIGN_TOP_LEFT, 0, 114);
+  lv_obj_set_size(PU.kb, PW, PH - 114); lv_obj_align(PU.kb, LV_ALIGN_TOP_LEFT, 0, 114);
   lv_obj_add_event_cb(PU.kb, pu_close, LV_EVENT_READY, NULL);
   lv_obj_add_event_cb(PU.kb, pu_close, LV_EVENT_CANCEL, NULL);
   PU.force = 1; pu_fill_fi();
@@ -1901,7 +1902,7 @@ static lv_obj_t *pe_lbl(const char *utf8, int x, int y, int w, uint32_t c, const
 {
   char t[400]; geo_tr(t, sizeof t, utf8);
   lv_obj_t *l = lv_label_create(PU.sc); lv_label_set_text(l, t); lv_obj_set_pos(l, x, y); lv_obj_set_width(l, w);
-  if (w < AW / 2) lv_label_set_long_mode(l, LV_LABEL_LONG_DOT);    /* libellé de champ : une ligne */
+  if (w < PW / 2) lv_label_set_long_mode(l, LV_LABEL_LONG_DOT);    /* libellé de champ : une ligne */
   lv_obj_set_style_text_font(l, f, 0); lv_obj_set_style_text_color(l, lv_color_hex(c), 0); return l;
 }
 static void pu_in_pe(lv_event_t *e);
@@ -1940,7 +1941,7 @@ static lv_obj_t *pe_btn(const char *t, int x, int y, int w, lv_event_cb_t cb, in
   lv_obj_t *l = lv_label_create(b); lv_label_set_text(l, t); lv_obj_center(l); lv_obj_set_style_text_font(l, SMALL, 0);
   lv_obj_add_event_cb(b, cb, LV_EVENT_CLICKED, (void *)ud); return b;
 }
-static void pe_text(const char *utf8, uint32_t c) { pe_row(); lv_obj_t *l = pe_lbl(utf8, 4, fy_, AW - 16, c, SMALL); lv_obj_update_layout(l); fy_ += lv_obj_get_height(l) + 8; }
+static void pe_text(const char *utf8, uint32_t c) { pe_row(); lv_obj_t *l = pe_lbl(utf8, 4, fy_, PW - 16, c, SMALL); lv_obj_update_layout(l); fy_ += lv_obj_get_height(l) + 8; }
 
 static void nb_fill(void);
 static int nb_in(int i, double v);
@@ -2033,7 +2034,7 @@ static void pe_iea(lv_event_t *e) { S.E.iea = lv_obj_has_state(lv_event_get_targ
 static void pe_kbhide(lv_event_t *e)
 {
   (void)e; if (!PU.kb) return;
-  lv_obj_add_flag(PU.kb, LV_OBJ_FLAG_HIDDEN); lv_obj_set_height(PU.sc, AH - 34);
+  lv_obj_add_flag(PU.kb, LV_OBJ_FLAG_HIDDEN); lv_obj_set_height(PU.sc, PH - 34);
   for (int i = 0; i < PU.n; i++) lv_obj_remove_state(PU.ta[i], LV_STATE_FOCUSED);
 }
 
@@ -2169,9 +2170,9 @@ static const char *const KBM[] = {"1", "2", "3", "e", LV_SYMBOL_BACKSPACE, "\n",
 static const lv_buttonmatrix_ctrl_t KBC[] = {1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 1, 1, 1};
 static void pu_pe(void)
 {
-  PU.err = pu_lbl("", 4, 4, COL[K_RED]); lv_obj_set_width(PU.err, AW - 78); lv_label_set_long_mode(PU.err, LV_LABEL_LONG_WRAP);
+  PU.err = pu_lbl("", 4, 4, COL[K_RED]); lv_obj_set_width(PU.err, PW - 78); lv_label_set_long_mode(PU.err, LV_LABEL_LONG_WRAP);
   lv_obj_set_style_text_font(PU.err, SMALL, 0);
-  PU.sc = lv_obj_create(pop); lv_obj_set_pos(PU.sc, 0, 34); lv_obj_set_size(PU.sc, AW, AH - 34);
+  PU.sc = lv_obj_create(pop); lv_obj_set_pos(PU.sc, 0, 34); lv_obj_set_size(PU.sc, PW, PH - 34);
   lv_obj_set_style_bg_opa(PU.sc, 0, 0); lv_obj_set_style_border_width(PU.sc, 0, 0); lv_obj_set_style_pad_all(PU.sc, 0, 0);
   lv_obj_set_style_pad_bottom(PU.sc, 8, 0); lv_obj_set_scroll_dir(PU.sc, LV_DIR_VER);
   fx_ = 0; fy_ = 0; int x, y;
@@ -2208,14 +2209,14 @@ static void pu_pe(void)
     pe_dd("Pose", "Sous tube, goulotte\nFixe au mur", E->po, pe_sel, 4);
     { int g = 0; while (g < 5 && GRV[g] != E->gr) g++; pe_dd("Circuits groupés", "1\n2\n3\n4\n6\n9", g, pe_sel, 5); }
     pe_row(); pe_text("Matériel choisi", 0xFFFFFF); fy_ -= 4;
-    pe_row(); PU.sum = pe_lbl("", 4, fy_, AW - 16, COL[K_INK], SMALL); lv_label_set_long_mode(PU.sum, LV_LABEL_LONG_WRAP);
+    pe_row(); PU.sum = pe_lbl("", 4, fy_, PW - 16, COL[K_INK], SMALL); lv_label_set_long_mode(PU.sum, LV_LABEL_LONG_WRAP);
     pu_fill_pe(); lv_obj_update_layout(PU.sum); fy_ += lv_obj_get_height(PU.sum) + 8;
     pe_text("Pré-calcul selon les tableaux CEI 60364-5-52. Il ne vérifie ni le court-circuit, ni la protection contre les chocs électriques "
             "(terre, différentiel). Faites valider par un électricien, coupez et vérifiez l'absence de tension avant de toucher. "
             "Un condensateur reste chargé après la coupure : déchargez-le.", COL[K_DIM]);
   }
   PU.kb = lv_keyboard_create(pop); lv_keyboard_set_mode(PU.kb, LV_KEYBOARD_MODE_NUMBER);
-  lv_obj_set_size(PU.kb, AW, AH - 118); lv_obj_align(PU.kb, LV_ALIGN_TOP_LEFT, 0, 118); lv_obj_add_flag(PU.kb, LV_OBJ_FLAG_HIDDEN);
+  lv_obj_set_size(PU.kb, PW, PH - 118); lv_obj_align(PU.kb, LV_ALIGN_TOP_LEFT, 0, 118); lv_obj_add_flag(PU.kb, LV_OBJ_FLAG_HIDDEN);
   lv_keyboard_set_textarea(PU.kb, NULL);
   if (S.t == 'n' || S.t == 'b') { lv_keyboard_set_map(PU.kb, LV_KEYBOARD_MODE_USER_1, KBM, KBC); lv_keyboard_set_mode(PU.kb, LV_KEYBOARD_MODE_USER_1); }
   lv_obj_add_event_cb(PU.kb, pe_kbhide, LV_EVENT_READY, NULL);
@@ -2225,24 +2226,25 @@ static void pu_pe(void)
 static void pu_build(void)
 {
   if (pop) lv_obj_clean(pop); else {
-    pop = lv_obj_create(root); lv_obj_set_pos(pop, 0, 0); lv_obj_set_size(pop, AW, AH);
+    int big = PW == AW;                            /* petite zone (élément d'écran) : saisie en plein écran par-dessus */
+    pop = lv_obj_create(big ? root : lv_layer_top()); lv_obj_set_pos(pop, 0, big ? 0 : 272 - PH); lv_obj_set_size(pop, PW, PH);
     lv_obj_set_style_bg_color(pop, lv_color_hex(0x12151B), 0); lv_obj_set_style_border_width(pop, 0, 0);
     lv_obj_set_style_radius(pop, 0, 0); lv_obj_set_style_pad_all(pop, 0, 0); lv_obj_remove_flag(pop, LV_OBJ_FLAG_SCROLLABLE);
   }
   memset(&PU, 0, sizeof PU);
   int n, fw, y = 40;
-  pu_btn("OK", AW - 66, 2, 62, 28, pu_close, 0, 0x0B4F8A);
+  pu_btn("OK", PW - 66, 2, 62, 28, pu_close, 0, 0x0B4F8A);
   if (S.t == 'f' || S.t == 'i') { pu_fi(); return; }
   if (pix()) { pu_pe(); return; }
   if (S.t == 'g') {
     pu_lbl("Choisir l'angle theta", 6, 8, 0xFFFFFF); pu_lbl("Angle (degres)", 6, y - 18, COL[K_DIM]); n = 1; fw = 110;
-    PU.sl = lv_slider_create(pop); lv_obj_set_pos(PU.sl, 140, 50); lv_obj_set_size(PU.sl, AW - 160, 12);
+    PU.sl = lv_slider_create(pop); lv_obj_set_pos(PU.sl, 140, 50); lv_obj_set_size(PU.sl, PW - 160, 12);
     lv_slider_set_range(PU.sl, 0, 360); lv_obj_add_event_cb(PU.sl, pu_slider, LV_EVENT_VALUE_CHANGED, NULL);
-    static const int AG[10] = {0, 30, 45, 60, 90, 120, 135, 150, 180, 270}; int bw = (AW - 8) / 10;
+    static const int AG[10] = {0, 30, 45, 60, 90, 120, 135, 150, 180, 270}; int bw = (PW - 8) / 10;
     for (int i = 0; i < 10; i++) { char t[8]; snprintf(t, sizeof t, "%d\xC2\xB0", AG[i]); pu_btn(t, 4 + i * bw, 80, bw - 4, 30, pu_angle, AG[i], 0x2A3442); }
   } else if (S.t == 'c') {
     static const char *const L[4] = {"Rayon (cm)", "Diametre (cm)", "Perimetre (cm)", "Aire (cm2)"};
-    pu_lbl("Entrer une valeur", 6, 8, 0xFFFFFF); n = 4; fw = (AW - 12 - 3 * 6) / 4;
+    pu_lbl("Entrer une valeur", 6, 8, 0xFFFFFF); n = 4; fw = (PW - 12 - 3 * 6) / 4;
     for (int i = 0; i < n; i++) pu_lbl(L[i], 6 + i * (fw + 6), y - 18, COL[K_DIM]);
   } else {
     static const char *const Q[3] = {"abc", "bcA", "cAB"};
@@ -2268,17 +2270,17 @@ static void pu_build(void)
     lv_obj_add_event_cb(ta, pu_input, LV_EVENT_VALUE_CHANGED, NULL);
     lv_obj_add_event_cb(ta, pu_focus, LV_EVENT_FOCUSED, NULL);
   }
-  PU.err = pu_lbl("", S.t == 'g' ? 140 : 6, S.t == 'c' ? 100 : S.t == 'g' ? 62 : 80, COL[K_RED]); lv_obj_set_width(PU.err, S.t == 'c' ? AW - 12 : 290);
+  PU.err = pu_lbl("", S.t == 'g' ? 140 : 6, S.t == 'c' ? 100 : S.t == 'g' ? 62 : 80, COL[K_RED]); lv_obj_set_width(PU.err, S.t == 'c' ? PW - 12 : 290);
   lv_label_set_long_mode(PU.err, LV_LABEL_LONG_WRAP);
   if (S.t == 'c') {
     PU.sll = pu_lbl("", 6, 80, 0xFFFFFF);
-    PU.sl = lv_slider_create(pop); lv_obj_set_pos(PU.sl, 230, 82); lv_obj_set_size(PU.sl, AW - 250, 12);
+    PU.sl = lv_slider_create(pop); lv_obj_set_pos(PU.sl, 230, 82); lv_obj_set_size(PU.sl, PW - 250, 12);
     lv_slider_set_range(PU.sl, 1, 359); lv_slider_set_value(PU.sl, S.al, LV_ANIM_OFF);
     lv_obj_add_event_cb(PU.sl, pu_slider, LV_EVENT_VALUE_CHANGED, NULL);
     char t[48]; snprintf(t, sizeof t, "Angle au centre alpha : %d\xC2\xB0", S.al); lv_label_set_text(PU.sll, t);
   }
   PU.kb = lv_keyboard_create(pop); lv_keyboard_set_mode(PU.kb, LV_KEYBOARD_MODE_NUMBER);
-  lv_obj_set_size(PU.kb, AW, AH - 118); lv_obj_align(PU.kb, LV_ALIGN_TOP_LEFT, 0, 118);   /* créé aligné en bas : on le replace en haut à gauche */
+  lv_obj_set_size(PU.kb, PW, PH - 118); lv_obj_align(PU.kb, LV_ALIGN_TOP_LEFT, 0, 118);   /* créé aligné en bas : on le replace en haut à gauche */
   lv_obj_add_event_cb(PU.kb, pu_close, LV_EVENT_READY, NULL);
   lv_obj_add_event_cb(PU.kb, pu_close, LV_EVENT_CANCEL, NULL);
   pu_fill();
@@ -2386,7 +2388,7 @@ static void cfg_save(void)
   geo_fix(r, S.r, 6);
   for (int i = 0; i < 3; i++) { geo_fix(p[2 * i], S.P[i].x, 6); geo_fix(p[2 * i + 1], S.P[i].y, 6); }
   int n = snprintf(b, bsz, "t=%c\nr=%s\nal=%d\nP=%s,%s,%s,%s,%s,%s\nm=%d\nsnap=%d\n",
-                   S.t, r, S.al, p[0], p[1], p[2], p[3], p[4], p[5], S.m, S.snap);
+                   fixt ? tcfg : S.t, r, S.al, p[0], p[1], p[2], p[3], p[4], p[5], S.m, S.snap);
   for (int i = 0; i < NTAB; i++) n += snprintf(b + n, bsz - (size_t)n, "hl%c=%s\nsl%c=%d\n", TABS[i], S.hl[i], TABS[i], S.sl[i]);
   geo_fix(r, S.th, 6); n += snprintf(b + n, bsz - (size_t)n, "th=%s\n", r);
   for (int h = 1; h <= 8; h++) {
@@ -2409,6 +2411,47 @@ static void cfg_save(void)
   f_write(&f, b, (UINT)(n < (int)bsz ? n : (int)bsz - 1), &bw); f_close(&f);
 }
 
+/* ---------------------------------------------------------------- applis à un onglet, lecture par les blocs */
+void geo_tab(char t) { fixt = (t && strchr(TABS, t)) ? t : 0; }
+/* nombre affiché par une ligne (« 1 234,5 cm² », « −2,5 », « 1,98 × 10²⁰ N », « 16,67 % ») ; NAN si aucun */
+static double vnum(const char *s)
+{
+  const unsigned char *p = (const unsigned char *)s; int neg = 0;
+  for (; *p; p++) {
+    if (*p >= '0' && *p <= '9') break;
+    if (*p == '-' || (p[0] == 0xE2 && p[1] == 0x88 && p[2] == 0x92)) { if (*p != '-') p += 2; neg = 1; continue; }
+    if (*p != ' ') neg = 0;
+  }
+  if (!*p) return NAN;
+  double v = 0, f = 0; int dec = 0;
+  for (;;) {
+    if (*p >= '0' && *p <= '9') { if (dec) { f /= 10; v += (*p - '0') * f; } else v = v * 10 + (*p - '0'); p++; }
+    else if (*p == ',' && !dec && p[1] >= '0' && p[1] <= '9') { dec = 1; f = 1; p++; }
+    else if (p[0] == 0xE2 && p[1] == 0x80 && p[2] == 0xAF && p[3] >= '0' && p[3] <= '9' && !dec) p += 3;   /* espace des milliers */
+    else if (p[0] == 0xC2 && p[1] == 0xA0 && p[2] >= '0' && p[2] <= '9' && !dec) p += 2;
+    else break;
+  }
+  if (!strncmp((const char *)p, " \xC3\x97 10", 6)) {                 /* × 10 puis exposant en exposants Unicode */
+    p += 6; int en = 0, e = 0, ok = 0;
+    for (;;) {
+      if (p[0] == 0xE2 && p[1] == 0x81 && p[2] == 0xBB) { en = 1; p += 3; }
+      else if (p[0] == 0xE2 && p[1] == 0x81 && p[2] >= 0xB0 && p[2] <= 0xB9 && p[2] != 0xB1 && p[2] != 0xB2 && p[2] != 0xB3) { e = e * 10 + (p[2] - 0xB0); ok = 1; p += 3; }
+      else if (p[0] == 0xC2 && (p[1] == 0xB9 || p[1] == 0xB2 || p[1] == 0xB3)) { e = e * 10 + (p[1] == 0xB9 ? 1 : p[1] - 0xB0); ok = 1; p += 2; }
+      else break;
+    }
+    if (ok) v *= pow(10, en ? -e : e);
+  }
+  return neg ? -v : v;
+}
+double geo_value(int n, int *count)
+{
+  if (count) *count = G ? nrows : 0;
+  if (!G || !nrows) return NAN;
+  int i = n - 1;
+  if (n <= 0) { const char *h = hl(); for (i = 0; i < nrows; i++) if (!strcmp(ROWS[i].id, h)) break; }
+  return i >= 0 && i < nrows ? vnum(ROWS[i].v) : NAN;
+}
+
 /* ---------------------------------------------------------------- cadre */
 void geo_create(lv_obj_t *r, int w, int h, uint16_t *canvas_buf)
 {
@@ -2421,26 +2464,37 @@ void geo_create(lv_obj_t *r, int w, int h, uint16_t *canvas_buf)
   }
   memset(G, 0, sizeof *G); gp_bufs(G->gpb); aon = 0; cal_ver = -1; list_n = 0; NT = -1; rs ^= HAL_GetTick() * 2654435761u; if (!rs) rs = 1;
   cfg_load();
-  dd = lv_dropdown_create(root); lv_obj_set_pos(dd, 2, 2); lv_obj_set_size(dd, 110, BAR - 4);
-  lv_dropdown_set_options(dd, TABN);
-  lv_dropdown_set_selected(dd, (uint32_t)(strchr(TABS, S.t) - TABS));
-  lv_obj_set_style_text_font(dd, FONT, 0); lv_obj_set_style_pad_ver(dd, 6, 0);
-  lv_obj_add_event_cb(dd, dd_ev, LV_EVENT_VALUE_CHANGED, NULL);
-  tools = lv_obj_create(root); lv_obj_set_pos(tools, 118, 0); lv_obj_set_size(tools, AW - 118, BAR);
+  tcfg = S.t; if (fixt) S.t = fixt;
+  if (AW >= 480 && AH >= 240) { PW = AW; PH = AH; } else { PW = 480; PH = 240; }
+  int tx = 0;
+  if (!fixt) {                                     /* appli geo complète : menu des onglets */
+    dd = lv_dropdown_create(root); lv_obj_set_pos(dd, 2, 2); lv_obj_set_size(dd, 110, BAR - 4);
+    lv_dropdown_set_options(dd, TABN);
+    lv_dropdown_set_selected(dd, (uint32_t)(strchr(TABS, S.t) - TABS));
+    lv_obj_set_style_text_font(dd, FONT, 0); lv_obj_set_style_pad_ver(dd, 6, 0);
+    lv_obj_add_event_cb(dd, dd_ev, LV_EVENT_VALUE_CHANGED, NULL);
+    tx = 118;
+  }
+  tools = lv_obj_create(root); lv_obj_set_pos(tools, tx, 0); lv_obj_set_size(tools, AW - tx, BAR);
   lv_obj_set_style_bg_opa(tools, 0, 0); lv_obj_set_style_border_width(tools, 0, 0); lv_obj_set_style_pad_all(tools, 0, 0);
-  lv_obj_remove_flag(tools, LV_OBJ_FLAG_SCROLLABLE);
-  W = AW * 7 / 12; H = AH - BAR - SAYH; if (W > 480) W = 480;
+  if (fixt || AW < 480) { lv_obj_set_scroll_dir(tools, LV_DIR_HOR); lv_obj_set_scrollbar_mode(tools, LV_SCROLLBAR_MODE_OFF); }
+  else lv_obj_remove_flag(tools, LV_OBJ_FLAG_SCROLLABLE);
+  int side = AW >= 300;                            /* zone étroite : la figure seule, sans la liste des formules */
+  W = side ? AW * 7 / 12 : AW; H = AH - BAR - SAYH; if (W > 480) W = 480;
+  nlist = side && AW - W < 180;
   cv = lv_canvas_create(root); lv_canvas_set_buffer(cv, buf, W, H, LV_COLOR_FORMAT_RGB565); lv_obj_set_pos(cv, 0, BAR);
   lv_obj_add_flag(cv, LV_OBJ_FLAG_CLICKABLE); lv_obj_remove_flag(cv, LV_OBJ_FLAG_SCROLL_CHAIN | LV_OBJ_FLAG_GESTURE_BUBBLE);
   lv_obj_add_event_cb(cv, cv_ev, LV_EVENT_ALL, NULL);
   say = lv_label_create(root); lv_obj_set_pos(say, 4, AH - SAYH + 1); lv_obj_set_width(say, W - 4);
   lv_label_set_long_mode(say, LV_LABEL_LONG_CLIP); lv_label_set_text(say, "");
   lv_obj_set_style_text_font(say, &lv_font_montserrat_12, 0); lv_obj_set_style_text_color(say, lv_color_hex(COL[K_DIM]), 0);
-  list = lv_obj_create(root); lv_obj_set_pos(list, W + 2, BAR); lv_obj_set_size(list, AW - W - 2, AH - BAR);
+  list = lv_obj_create(root); lv_obj_set_pos(list, W + 2, BAR); lv_obj_set_size(list, side ? AW - W - 2 : 1, AH - BAR);
+  if (!side) lv_obj_add_flag(list, LV_OBJ_FLAG_HIDDEN);
   lv_obj_set_style_bg_color(list, lv_color_hex(0x12151B), 0); lv_obj_set_style_border_width(list, 0, 0);
   lv_obj_set_style_radius(list, 0, 0); lv_obj_set_style_pad_all(list, 0, 0); lv_obj_set_style_pad_row(list, 0, 0);
   lv_obj_set_flex_flow(list, LV_FLEX_FLOW_COLUMN); lv_obj_set_scroll_dir(list, LV_DIR_VER);
   lv_obj_t *sep = lv_obj_create(root); lv_obj_set_pos(sep, W, BAR); lv_obj_set_size(sep, 2, AH - BAR);
+  if (!side) lv_obj_add_flag(sep, LV_OBJ_FLAG_HIDDEN);
   lv_obj_set_style_bg_color(sep, lv_color_hex(COL[K_BLUE]), 0); lv_obj_set_style_border_width(sep, 0, 0); lv_obj_set_style_radius(sep, 0, 0);
   tools_build(); draw(1);
 }
@@ -2453,6 +2507,8 @@ void geo_leave(void)
 {
   if (dirty) cfg_save();
   anim.on = 0;
+  if (pop && lv_obj_get_parent(pop) == lv_layer_top()) lv_obj_delete(pop);   /* saisie en plein écran d'un élément */
+  fixt = 0;
   root = cv = list = say = tools = dd = pop = animb = NULL; memset(ptb, 0, sizeof ptb); nhp = 0; nrows = 0;
   if (G) { lv_free(G); G = NULL; }
   if (ZA) { lv_free(ZA); ZA = NULL; }

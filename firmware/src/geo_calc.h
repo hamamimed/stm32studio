@@ -12,13 +12,15 @@
 void geo_n(char *o, double x);      /* 2 décimales, 2 chiffres significatifs sous 0,1 */
 void geo_n4(char *o, double x);     /* 4 décimales (trigo, courbes) */
 void geo_fix(char *o, double x, int p);   /* « 12.345678 » pour le fichier de config */
+void geo_f4(char *o, double x);     /* f4.format() du HTML : 4 décimales, « -0 », « NaN », « ∞ » */
+int geo_shortest(char *d, double ax); /* écriture décimale la plus courte de ax > 0 : chiffres d, renvoie la place de la virgule */
 
 typedef struct { double x, y; } gpt;
 typedef struct { double a, b, c, A, B, C, s, p, R, r; gpt U, I, G, O; } gtri;
 void geo_tri(const gpt P[3], gtri *T);
 
 /* une ligne de la liste des formules */
-typedef struct { const char *id, *nom; char f[64], calc[200], v[40]; } grow;
+typedef struct { const char *id, *nom; char f[128], calc[400], v[40]; } grow;
 #define GEO_ROWS 12
 int geo_rows_c(double r, int al, grow *R);            /* onglet Cercle : 9 lignes */
 int geo_rows_t(const gpt P[3], grow *R);              /* onglet Triangle : 11 lignes */

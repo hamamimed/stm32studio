@@ -31,9 +31,16 @@ static int cmpd(double ax, uint64_t m, int p)
   char s[40]; decs(s, m, p); double d = strtod(s, NULL);
   return ax > d ? 1 : ax < d ? -1 : 0;
 }
+int geo_shortest(char *d, double ax);
 static uint64_t rnd(double ax, int p)                /* round(ax × 10^p), règle d'Intl */
 {
   double sc = 1; for (int i = 0; i < p; i++) sc *= 10;
+  if (ax * sc >= 1e15) {                             /* grands nombres : on arrondit l'écriture la plus courte */
+    char d[24]; int P = geo_shortest(d, ax), n = (int)strlen(d); uint64_t m = 0;
+    for (int i = 0; i < P + p; i++) m = m * 10u + (uint64_t)(i < n && i >= 0 ? d[i] - '0' : 0);
+    if (P + p >= 0 && P + p < n && d[P + p] >= '5') m++;
+    return m;
+  }
   uint64_t m = (uint64_t)floor(ax * sc);
   while (cmpd(ax, m + 1, p) >= 0) m++;
   while (m && cmpd(ax, m, p) < 0) m--;
@@ -71,6 +78,50 @@ void geo_n4(char *o, double x)
 {
   if (fabs(x) < 5e-5) { strcpy(o, "0"); return; }
   put(o, x < 0, rnd(fabs(x), 4), 4);
+}
+static double sdist(double ax, uint64_t m, int ex)    /* |ax - m × 10^ex|, en unités de 10^ex (m exact en deux morceaux) */
+{
+  double mh = (double)(m & ~(uint64_t)0xFFFF), ml = (double)(m & 0xFFFF);
+  if (ex < 0 && ex >= -22) { double sc = pow(10, -ex), P = ax * sc, E = fma(ax, sc, -P); return fabs(((P - mh) - ml) + E); }
+  if (ex >= 0 && ex <= 22) { double sc = pow(10, ex), r = fma(-mh, sc, ax); return fabs(fma(-ml, sc, r)) / sc; }
+  return 0;
+}
+int geo_shortest(char *d, double ax)
+{
+  int e10 = (int)floor(log10(ax));
+  for (int p = 1; p <= 17; p++) {
+    int ex = e10 + 1 - p;                            /* ax ~ m x 10^ex, m de p chiffres */
+    double m0 = floor(ax / pow(10, ex) + .5), bd = 0; uint64_t best = 0;
+    if (m0 < 1 || m0 >= 1.8e19) continue;
+    for (int kk = -2; kk <= 2; kk++) {               /* entiers exacts : au-delà de 2^53 un double les arrondit */
+      uint64_t m = (uint64_t)m0 + (uint64_t)(int64_t)kk; if (m < 1) continue;
+      char s[48]; int q = u64s(s, m), e = ex;
+      s[q++] = 'e'; if (e < 0) { s[q++] = '-'; e = -e; }
+      u64s(s + q, (uint64_t)e);
+      if (strtod(s, NULL) != ax) continue;
+      double dd = sdist(ax, m, ex);                   /* le plus proche de ax, comme Number.toString */
+      if (!best || dd < bd) { best = m; bd = dd; }
+    }
+    if (best) {
+      char s[24]; int n = u64s(s, best), np = n;
+      while (n > 1 && s[n - 1] == '0') n--;
+      memcpy(d, s, (size_t)n); d[n] = 0;
+      return np + ex;                                /* chiffres de m + exposant = place de la virgule */
+    }
+  }
+  strcpy(d, "0"); return 1;
+}
+void geo_f4(char *o, double x)
+{
+  if (isnan(x)) { strcpy(o, "NaN"); return; }
+  int neg = signbit(x) != 0; double ax = fabs(x);
+  if (neg) *o++ = '-';
+  if (isinf(x)) { strcpy(o, "\xE2\x88\x9E"); return; }
+  if (ax < 1e14) { put(o, 0, rnd(ax, 4), 4); return; }
+  char d[24]; int P = geo_shortest(d, ax), n = (int)strlen(d), k = 0;
+  for (int i = 0; i < P; i++) { if (i && (P - i) % 3 == 0) o[k++] = ' '; o[k++] = i < n ? d[i] : '0'; }
+  if (n > P) { o[k++] = ','; for (int i = P; i < n && i < P + 4; i++) o[k++] = d[i]; }
+  o[k] = 0;
 }
 void geo_fix(char *o, double x, int p)
 {

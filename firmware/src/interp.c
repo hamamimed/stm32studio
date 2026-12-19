@@ -25,6 +25,7 @@
 #include "main.h"
 #include "lvgl.h"
 #include "expr.h"
+#include "geo_blk.h"
 #include "ff.h"
 #include <string.h>
 #include <stdlib.h>
@@ -48,7 +49,7 @@
   X(LD1,1,0) X(DOUT,1,0) X(HMI_LABEL,1,0) X(HMI_BAR,1,0) X(HMI_LED,1,0) \
   X(PRINT,2,0) X(SD_LOG,2,0) X(UDP_SEND,2,0) \
   X(MIC,0,2) X(TONE,2,0) X(BEEP,1,0) X(HMI_COLOR,1,0) \
-  X(FORMULA,3,1) X(EVAL,2,1) X(PLOT,3,1) X(CHART_ADD,2,0) \
+  X(FORMULA,3,1) X(EVAL,2,1) X(PLOT,3,1) X(CHART_ADD,2,0) X(GEOF,3,2) \
   X(MP3_PLAY,3,2) X(VIDEO_PLAY,2,2) \
   X(OBD,0,2) X(ODOMETER,1,2) X(GOTO_APP,1,0)
 #define X_ENUM(n,i,o) T_##n,
@@ -695,6 +696,8 @@ static void step(uint32_t now)
         if (b->voice != 255) audio_voice(b->voice, b->n[0], b->n[2], b->a);
         break; }
       case T_FORMULA: o[0] = b->ex >= 0 ? expr_eval(&epool[b->ex], a, c, in_v(b, 2)) : NAN; break;
+      case T_GEOF: {                       /* blocs « Formules » (geo_blk.c) : n0 = n° de formule */
+        double o2; o[0] = (float)geo_blk((int)b->n[0], a, c, in_v(b, 2), &o2); o[1] = (float)o2; break; }
       case T_EVAL: {                       /* calcule la formule tapée dans un champ de saisie, au front montant */
         uint8_t x = (a != 0);
         if (x && !b->p) {

@@ -4,7 +4,7 @@ Studio de programmation par blocs (logique + écran tactile + audio) pour la car
 **STM32F746G-DISCO**, et son firmware interpréteur.
 
 ```
-studio/stm32studio-pc_v25.html   éditeur (Chrome ou Edge sur PC)
+studio/stm32studio-pc_v29.html   éditeur (Chrome ou Edge sur PC)
 firmware/                       firmware C HAL + LVGL v9 (compilé par GitHub Actions)
 ```
 
@@ -37,7 +37,7 @@ capture audio — sans câble USB. (Web Serial n'est pas disponible sur une page
 
 **Par USB** :
 
-1. Ouvrir `studio/stm32studio-pc_v21.html` dans Chrome ou Edge.
+1. Ouvrir `studio/stm32studio-pc_v29.html` dans Chrome ou Edge.
 2. Dessiner le schéma (onglet Logique) et l'écran (onglet Écran 480×272). ▶ Simuler pour tester sur le PC.
 3. 🔌 **Connecter USB** → choisir « STLink Virtual COM Port ».
 4. ⬆ **Téléverser** : le programme est envoyé, enregistré en flash et lancé tout de suite.
@@ -68,7 +68,7 @@ OBD des applis voiture (0 CAN, 1 WiFi par l'Ethernet, 2 pont ESP8266).
 | `horloge` | heure (NTP par l'Ethernet, ou heure du PC envoyée par le studio : `@T <epoch>`), chronomètre avec tours, minuteur avec sonnerie |
 | `dessin` | dessin au doigt, 8 couleurs, 3 tailles, enregistrement BMP dans `0:/Dessins` |
 | `snake`, `morpion`, `briques` | jeux tactiles (le morpion joue contre la carte) |
-| `geo` | Cercle et triangles (firmware 4.9) : figure à gauche, formules à droite ; toucher une formule la colore en rouge sur la figure ; points rouges à glisser au doigt ; **Saisir** ouvre un clavier (rayon, diamètre, périmètre, aire, angle ; triangle par 3 côtés, 2 côtés et l'angle, ou 1 côté et 2 angles). Onglets Cercle et Triangle ; état dans `0:/geo.cfg`. Formules vérifiées contre la page HTML d'origine : `firmware/tools/geo_test` |
+| `geo` | Cercle et triangles (firmware 4.9) : figure à gauche, formules à droite ; toucher une formule la colore en rouge sur la figure ; points rouges à glisser au doigt ; **Saisir** ouvre un clavier ; **Animer** sur les onglets animés. 10 onglets : Cercle, Triangle, Trigo, Théorèmes (8, animés), Courbes (f, g, h tapées, zoom et déplacement au doigt, tangente, zéros, extremums, dérivée), Intégrale (rectangles / trapèzes animés), Piston/vérin, Électricité (courant, câble selon les tableaux CEI, disjoncteur, contacteur, relais, condensateurs), Forces (chute, plan incliné, tir, gravitation, force G, animés), Probabilités (dés, pièces, urne, arbre, loi normale, dénombrement, coffre à code, avec simulation). État dans `0:/geo.cfg`. Dans le simulateur du studio, la page HTML d'origine s'affiche. Formules vérifiées contre la page HTML d'origine : `firmware/tools/geo_test` |
 
 ### Coprocesseur ESP32 (firmware 4.1)
 
@@ -152,6 +152,7 @@ valeur saisie, ajoute la distance calculée avec la vitesse et la sauvegarde à 
 | microSD | disque **0:** — FAT16/FAT32, noms longs — bloc Journal (`temps_ms;valeur`), explorateur dans le studio |
 | Capture audio | micros vers le studio : 8 kHz mono µ-law, écoute + forme d'onde + WAV |
 | Ethernet | DHCP, IP affichée en haut à droite de l'écran, serveur HTTP de fichiers (port 80) |
+| Blocs « Formules » | mêmes calculs que l'appli `geo` (`geo_blk.c`, vérifiés contre la page HTML par `firmware/tools/geo_test/ref_blk.js` + `blk_test.c`) : cercle (aire, périmètre), arc et corde, Pythagore, Héron, Al-Kashi, loi des sinus, trigo, vérin (force en kg), courant moteur et calibre du disjoncteur, section du câble moteur (Cu PVC B2, 30 °C, chute ≤ 5 %), chute libre, portée d'un tir, loi binomiale, loi normale ; 3 entrées, 2 sorties ; calculés par le simulateur, l'interpréteur et l'export C |
 | Formules | évaluateur scientifique (sin cos tan asin acos atan sinh cosh tanh sqrt exp ln log abs floor ceil round atan2 min max pow, ^ %, pi e, multiplication implicite) |
 | Courbes | widget Graphique : tracé de y = f(x) avec échelle automatique, courbe défilante temps réel |
 | Saisie | widget Saisie avec clavier scientifique tactile |

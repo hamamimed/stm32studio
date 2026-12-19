@@ -13,7 +13,10 @@ void geo_n(char *o, double x);      /* 2 décimales, 2 chiffres significatifs so
 void geo_n4(char *o, double x);     /* 4 décimales (trigo, courbes) */
 void geo_fix(char *o, double x, int p);   /* « 12.345678 » pour le fichier de config */
 void geo_f4(char *o, double x);     /* f4.format() du HTML : 4 décimales, « -0 », « NaN », « ∞ » */
-int geo_shortest(char *d, double ax); /* écriture décimale la plus courte de ax > 0 : chiffres d, renvoie la place de la virgule */
+int geo_shortest(char *d, double ax);
+void geo_fmt(char *o, double x, int p);   /* Intl fr-FR, au plus p décimales (p = 2 : nf.format) */
+void geo_sig(char *o, double x, int ns);  /* Intl fr-FR, ns chiffres significatifs au plus */
+double geo_prec(double x, int ns);        /* +x.toPrecision(ns) */ /* écriture décimale la plus courte de ax > 0 : chiffres d, renvoie la place de la virgule */
 
 typedef struct { double x, y; } gpt;
 typedef struct { double a, b, c, A, B, C, s, p, R, r; gpt U, I, G, O; } gtri;

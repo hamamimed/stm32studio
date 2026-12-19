@@ -1,5 +1,6 @@
 /* STM32 Studio — appli « geo » : Cercle et triangles (portage de Cercle_et_triangles.html)
- * Onglets Cercle, Triangle, Trigo, Théorèmes, Courbes et Intégrale (calcul symbolique : geo_sym.c).
+ * Onglets Cercle, Triangle, Trigo, Théorèmes, Courbes et Intégrale (calcul symbolique : geo_sym.c),
+ * Piston et Électricité (geo_phy.c).
  * Figure à gauche (toile LVGL), formules à droite ; toucher une formule la colore en rouge
  * sur la figure ; les points rouges se glissent au doigt (glissement relatif, comme le HTML).
  * Formules et nombres : geo_calc.c. État sauvegardé dans 0:/geo.cfg. */
@@ -9,6 +10,7 @@
 #include "geo.h"
 #include "geo_calc.h"
 #include "geo_sym.h"
+#include "geo_phy.h"
 #include <math.h>
 #include <string.h>
 #include <stdio.h>
@@ -27,9 +29,9 @@ static const uint32_t COL[] = {0xEEF1F6, 0xA9B2C0, 0x7FBCF2, 0xFF7B80, 0x6FD08F,
 #define OPA(f) ((lv_opa_t)((f) * 255 + .5f))
 
 /* ---------------------------------------------------------------- état (S du HTML) */
-#define TABS "ctghfi"
-#define NTAB 6
-static const char *const TABN = "Cercle\nTriangle\nTrigo\nTheoremes\nCourbes\nIntegrale";
+#define TABS "ctghfipe"
+#define NTAB 8
+static const char *const TABN = "Cercle\nTriangle\nTrigo\nTheoremes\nCourbes\nIntegrale\nPiston\nElectricite";
 static struct {
   char t;                            /* onglet : 'c' cercle, 't' triangle, 'g' trigo, 'h' théorèmes */
   double r; int al;                  /* cercle */
@@ -40,14 +42,16 @@ static struct {
   int slh[9];                        /* théorèmes : point choisi, par théorème */
   struct { char fs[3][64]; double x, ox, oy, hx, hy; } C;            /* courbes f, g, h (S.C du HTML) */
   struct { char f[64], as[24], bs[24]; double a, b; int n; } I;      /* intégrale (S.I du HTML) */
+  gpis Y;                            /* piston (S.Y du HTML) */
+  gelec E;                           /* électricité (S.E du HTML) */
 } S;
-static const char *const HL0[NTAB] = {"secteur", "aire", "sin", "1", "val", "int"};
+static const char *const HL0[NTAB] = {"secteur", "aire", "sin", "1", "val", "int", "push", "sect"};
 static int ti(void) { return (int)(strchr(TABS, S.t) - TABS); }
 static const char *hl(void) { return S.hl[ti()]; }
 static int thn(void) { int h = atoi(S.hl[3]); return h >= 1 && h <= 8 ? h : 1; }     /* théorème affiché */
 static const char *const THP[9] = {"", "ABC", "AC", "ABCDE", "ABCD", "T", "P", "ABC", "AB"};  /* noms des points */
 static const int TH4[9] = {0, 2, 1, 3, 2, 0, 0, 2, 1};      /* point animé et choisi au départ (TH[h][4]) */
-static const char *pnames(void) { return S.t == 'c' ? "AB" : S.t == 't' ? "ABC" : S.t == 'g' || S.t == 'f' ? "M" : S.t == 'i' ? "ab" : THP[thn()]; }
+static const char *pnames(void) { return S.t == 'c' ? "AB" : S.t == 't' ? "ABC" : S.t == 'g' || S.t == 'f' ? "M" : S.t == 'i' ? "ab" : S.t == 'p' ? "PDdC" : S.t == 'e' ? "PL" : THP[thn()]; }
 static int *selp(void) { return S.t == 'h' ? &S.slh[thn()] : &S.sl[ti()]; }
 static int sel(void) { int n = (int)strlen(pnames()), v = *selp(); return v < 0 ? 0 : v >= n ? n - 1 : v; }
 
@@ -62,6 +66,8 @@ static void defaults(void)
   S.sl[1] = 2; for (int h = 1; h <= 8; h++) S.slh[h] = TH4[h];
   strcpy(S.C.fs[0], "x^2 - 3"); strcpy(S.C.fs[1], "x/2 + 1"); S.C.x = 1; S.C.hx = 5; S.C.hy = 4;
   strcpy(S.I.f, "x^2"); strcpy(S.I.as, "0"); strcpy(S.I.bs, "2"); S.I.b = 2; S.I.n = 8; S.sl[5] = 1;
+  { gpis y = {100, 50, 28, 300, 90, 10, .45, 1, 0, 250}; S.Y = y; }
+  { gelec y = {GE_AS, 3, 400, 7.5, 1, 90.4, .84, 30, 0, 0, 0, 30, 1, 5, GE_DIR, 2, 3, .95, 50, 50, 1, 2.1, 5}; S.E = y; }
 }
 
 /* ---------------------------------------------------------------- objets */
@@ -71,10 +77,10 @@ static uint16_t *buf;
 static int AW, AH, W, H;
 static double k = 30, ky = 30, ox, oy, step = 1;           /* ky : échelle verticale (Courbes, Intégrale) */
 static gpt HP[5]; static int nhp;
-static struct { int on, i, go, m; lv_coord_t x, y; float hx, hy; double gx, gox, goy; } drag;
+static struct { int on, i, go, m; lv_coord_t x, y; float hx, hy; double gx, gox, goy, v; } drag;
 static int dirty; static uint32_t t_dirty, t_list;
 /* gros tableaux dans le tas LVGL (SDRAM) : la RAM interne est pleine à 96 % */
-static struct gw { grow rows[GEO_ROWS]; char txb[80][40]; float px[320], py[320], xs[320]; gpt rg[310]; char io[2048], thb[400], ex[4096], tr[640]; } *G;
+static struct gw { grow rows[GEO_ROWS]; char txb[80][40]; float px[320], py[320], xs[320]; gpt rg[310]; char io[3072], thb[400], ex[4096], tr[640], gpb[GP_BUFSZ]; } *G;
 #define ROWS (G->rows)
 static int nrows, list_tab = -1, list_n;
 
@@ -121,6 +127,7 @@ static void fitI(void);
 static void fit(void)
 {
   double x0, x1, y0, y1;
+  if (S.t == 'p' || S.t == 'e') { k = ky = 1; ox = W / 2.0; oy = H / 2.0; step = 1; return; }
   if (S.t == 'f') { ox = S.C.ox; oy = S.C.oy; k = W / 2.0 / S.C.hx; ky = H / 2.0 / S.C.hy; return; }
   if (S.t == 'i') { fitI(); return; }
   if (S.t == 'c') { x0 = y0 = -S.r; x1 = y1 = S.r; }
@@ -649,7 +656,237 @@ static int dr_i(void)
   HP[0] = pt(a, 0); HP[1] = pt(b, 0); return 2;
 }
 
-static int dr(void) { return S.t == 'c' ? dr_c() : S.t == 't' ? dr_t() : S.t == 'g' ? dr_g() : S.t == 'f' ? dr_f() : S.t == 'i' ? dr_i() : dr_h(); }
+static double jround(double v);
+/* ---------------------------------------------------------------- Piston et Électricité : figures en pixels
+ * (k = 1, comme le HTML : les coordonnées du SVG sont celles de la toile ; tout est tracé en passe 1, dans l'ordre) */
+static int pix(void) { return S.t == 'p' || S.t == 'e'; }
+static int lw_(float w) { return w < 1.5f ? 1 : (int)lroundf(w * .85f); }
+static void Lp(double a, double b, double c, double d, int col, float w) { if (pass == 1) seg((float)a, (float)b, (float)c, (float)d, col, lw_(w)); }
+static void Ld(double a, double b, double c, double d, int col, float w)   /* pointillés 7 5 */
+{
+  if (pass != 1) return;
+  double L = hypot(c - a, d - b); if (L < 1) return;
+  for (double s = 0; s < L; s += 12) { double e = s + 7 > L ? L : s + 7; seg((float)(a + (c - a) * s / L), (float)(b + (d - b) * s / L), (float)(a + (c - a) * e / L), (float)(b + (d - b) * e / L), col, lw_(w)); }
+}
+static void Rp(double x, double y, double w, double h, int fc, float fo, int sc, float sw, int r)
+{
+  if (pass != 1 || w <= 0 || h <= 0) return;
+  lv_draw_rect_dsc_t d; lv_draw_rect_dsc_init(&d); d.radius = r;
+  if (fc >= 0) { d.bg_color = lv_color_hex(COL[fc]); d.bg_opa = OPA(fo); } else d.bg_opa = LV_OPA_TRANSP;
+  if (sc >= 0) { d.border_width = lw_(sw); d.border_color = lv_color_hex(COL[sc]); d.border_opa = LV_OPA_COVER; } else d.border_width = 0;
+  lv_area_t a = {(int32_t)lround(x), (int32_t)lround(y), (int32_t)lround(x + w) - 1, (int32_t)lround(y + h) - 1};
+  lv_draw_rect(&layer, &d, &a);
+}
+static void Tri(double x1, double y1, double x2, double y2, double x3, double y3, int c)
+{
+  if (pass != 1) return;
+  lv_draw_triangle_dsc_t d; lv_draw_triangle_dsc_init(&d); d.bg_color = lv_color_hex(COL[c]); d.bg_opa = LV_OPA_COVER;
+  d.p[0].x = (lv_value_precise_t)lround(x1); d.p[0].y = (lv_value_precise_t)lround(y1); d.p[1].x = (lv_value_precise_t)lround(x2);
+  d.p[1].y = (lv_value_precise_t)lround(y2); d.p[2].x = (lv_value_precise_t)lround(x3); d.p[2].y = (lv_value_precise_t)lround(y3);
+  lv_draw_triangle(&layer, &d);
+}
+static void Arw(double x, double y, double l, int c, float w)        /* ar() : flèche horizontale */
+{
+  double g = l > 0 ? 1 : -1, e = w * 2.2;
+  Lp(x, y, x + l - g * e, y, c, w); Tri(x + l, y, x + l - g * e * 1.3, y - e, x + l - g * e * 1.3, y + e, c);
+}
+static void Ahalf(double x, double y, double r, int c, float w)      /* demi-cercle à droite (arc SVG a r r 0 0 1 0 2r) */
+{
+  if (pass != 1 || r < 1) return;
+  lv_draw_arc_dsc_t d; lv_draw_arc_dsc_init(&d); d.color = lv_color_hex(COL[c]); d.width = lw_(w);
+  d.center.x = (int32_t)lround(x); d.center.y = (int32_t)lround(y); d.radius = (uint16_t)lround(r); d.start_angle = 270; d.end_angle = 90;
+  lv_draw_arc(&layer, &d);
+}
+/* texte UTF-8 (converti en ASCII) ; z : taille du HTML ; a : 0 début, 1 milieu, 2 fin */
+static void Tx(double x, double y, const char *utf8, int c, int z, int a)
+{
+  if (pass != 1) return;
+  char t[64]; geo_tr(t, sizeof t, utf8); const lv_font_t *f = z >= 15 ? FONT : SMALL;
+  if (ntx >= 80) return;
+  char *q = G->txb[ntx++]; strncpy(q, t, 39); q[39] = 0;
+  lv_point_t sz; lv_text_get_size(&sz, q, f, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+  float w = sz.x / 2.f + 3, cx = (float)(a == 0 ? x + sz.x / 2.0 : a == 2 ? x - sz.x / 2.0 : x), cy = (float)y;
+  cx = fmaxf(w, fminf(W - w, cx)); cy = fmaxf(10, fminf(H - 10, cy));
+  lv_draw_label_dsc_t d; lv_draw_label_dsc_init(&d); d.font = f; d.text = q; d.align = LV_TEXT_ALIGN_CENTER;
+  static const int8_t O[9][2] = {{-2, 0}, {2, 0}, {0, -2}, {0, 2}, {-1, -1}, {1, -1}, {-1, 1}, {1, 1}, {0, 0}};
+  for (int i = 0; i < 9; i++) {                      /* détourage couleur du fond (paint-order: stroke du HTML) */
+    d.color = lv_color_hex(COL[i < 8 ? K_BG : c]);
+    lv_area_t r = {(int32_t)lroundf(cx - sz.x / 2.f) - 2 + O[i][0], (int32_t)lroundf(cy - sz.y / 2.f) + O[i][1], (int32_t)lroundf(cx + sz.x / 2.f) + 2 + O[i][0], (int32_t)lroundf(cy + sz.y / 2.f) + O[i][1]};
+    lv_draw_label(&layer, &d, &r);
+  }
+}
+static void sayu(const char *utf8) { geo_tr(sayb, sizeof sayb, utf8); }
+
+static const double SB[8] = {10, 20, 40, 100, 200, 400, 800, 1600};
+static int dr_p(void)
+{
+  if (pass != 1) return 0;
+  gpis *y = &S.Y; int pu = y->dir > 0; char s[96];
+  if (!drag.on || y->pm < y->P) { y->pm = 1600; for (int i = 0; i < 8; i++) if (SB[i] >= y->P * 1.2) { y->pm = SB[i]; break; } }
+  int lo_ = H < 240;
+  double sx = 46, sw = W - 92, sy = lo_ ? 36 : 42, px = sx + sw * y->P / y->pm, cy = H * (lo_ ? .57 : .55),
+         hh = dmin(H * (lo_ ? .36 : .46), 44 + H * .3 * dmin(1, sqrt(y->D / 200))), rh = dmax(y->d != 0 ? 7 : 5, hh * y->d / y->D),
+         x0 = 44, bl = (W - x0 - 96) * .56, wl = 8, pw = 15, trv = bl - 2 * wl - pw, xp = x0 + wl + trv * y->s, x1 = x0 + bl,
+         top = cy - hh / 2, bot = cy + hh / 2, xr = x1 + 12 + trv * y->s, al = .16 + .5 * dmin(1, y->P / y->pm);
+  /* échelle de pression */
+  Lp(sx, sy, sx + sw, sy, K_GRID, 10); Lp(sx, sy, px, sy, K_RED, 10);
+  for (int i = 0; i <= 4; i++) { Lp(sx + sw * i / 4, sy + 9, sx + sw * i / 4, sy + 14, K_DIM, 1.5f); if (!lo_) Tx(sx + sw * i / 4, sy + 24, gp_n(y->pm * i / 4), K_DIM, 13, 1); }
+  snprintf(s, sizeof s, "%s bar", gp_n(y->P)); Tx(dmax(sx + 20, dmin(sx + sw - 20, px)), sy - 26, s, K_RED, 16, 1);
+  /* chambres, piston, tige */
+  Rp(x0 + wl, top, xp - x0 - wl, hh, pu ? K_RED : K_BLUE, pu ? (float)al : .1f, -1, 0, 0);
+  Rp(xp + pw, top, x1 - wl - xp - pw, hh, pu ? K_BLUE : K_RED, pu ? .1f : (float)al, -1, 0, 0);
+  Rp(x0, top - wl, bl, wl, K_BLUE, 1, -1, 0, 0); Rp(x0, bot, bl, wl, K_BLUE, 1, -1, 0, 0); Rp(x0, top - wl, wl, hh + 2 * wl, K_BLUE, 1, -1, 0, 0);
+  Rp(x1 - wl, top - wl, wl, (hh - rh) / 2 + wl, K_BLUE, 1, -1, 0, 0); Rp(x1 - wl, cy + rh / 2, wl, (hh - rh) / 2 + wl, K_BLUE, 1, -1, 0, 0);
+  for (int i = 1; i >= 0; i--) {                     /* orifices : A (fond) puis B (côté tige) */
+    double x = i ? x0 + wl + 9 : x1 - wl - 9; int act = i == pu;
+    Rp(x - 6, bot + wl, 12, 13, act ? K_RED : K_BLUE, 1, -1, 0, 0);
+    if (act) Tri(x, bot + wl + 16, x - 8, bot + wl + 28, x + 8, bot + wl + 28, K_RED); else Tri(x, bot + wl + 28, x - 8, bot + wl + 16, x + 8, bot + wl + 16, K_BLUE);
+  }
+  Rp(xp + pw, cy - rh / 2, xr - xp - pw, rh, K_DIM, 1, K_INK, 1.2f, 0); Rp(xp, top + 1, pw, hh - 2, K_INK, 1, -1, 0, 2);
+  if (on("surf") || on("push")) Rp(xp - 4, top + 1, 5, hh - 2, K_RED, 1, -1, 0, 0);
+  if (on("ann") || on("pull")) { Rp(xp + pw - 1, top + 1, 5, (hh - rh) / 2 - 1, K_RED, 1, -1, 0, 0); Rp(xp + pw - 1, cy + rh / 2, 5, (hh - rh) / 2 - 1, K_RED, 1, -1, 0, 0); }
+  if (on("vol")) { double a = x0 + wl, b = a + trv; Ld(a, top, b, top, K_RED, 3); Ld(b, top, b, bot, K_RED, 3); Ld(b, bot, a, bot, K_RED, 3); Ld(a, bot, a, top, K_RED, 3); }
+  /* flèches de pression sur le piston */
+  double room = pu ? xp - x0 - wl : x1 - wl - xp - pw;
+  if (room > 24) for (int j = -1; j <= 1; j += 2) { double l = dmin(26, room - 8), yy = cy + j * .36 * hh; if (pu) Arw(xp - 6 - l, yy, l, K_RED, 2.5f); else Arw(xp + pw + 6 + l, yy, -l, K_RED, 2.5f); }
+  /* charge */
+  double f = gp_kgf(y, gp_aAct(y)), lw = dmin(82, W - xr - 4), lh = dmin(64, H * .24);
+  Rp(xr, cy - lh / 2, lw, lh, K_BG, 1, K_INK, 2.5f, 5);
+  Tx(xr + lw / 2, cy - 9, gp_big(f), on("push") || on("pull") ? K_RED : K_INK, f >= 1e5 ? 14 : 17, 1); Tx(xr + lw / 2, cy + 12, "kg", K_INK, 16, 1);
+  if (pu) Arw(xr + lw / 2 - 26, cy - lh / 2 - 14, 52, K_RED, 5); else Arw(xr + lw / 2 + 26, cy - lh / 2 - 14, -52, K_RED, 5);
+  /* cotes (D écrit à l'horizontale au-dessus du vérin : pas de texte tourné) */
+  Lp(26, top, 26, bot, K_INK, 1.5f); Lp(20, top, 32, top, K_INK, 1.5f); Lp(20, bot, 32, bot, K_INK, 1.5f);
+  snprintf(s, sizeof s, "D = %s", gp_n(y->D)); Tx(2, top - wl - 8, s, K_INK, 14, 0);
+  snprintf(s, sizeof s, "d = %s", gp_n(y->d)); Tx(x1 + 14, bot + (lo_ ? 0 : 6), s, K_INK, 14, 0);
+  { const char *a = gp_n(gp_round(y->c * y->s)), *b = gp_n(y->c); snprintf(s, sizeof s, "C = %s / %s mm", a, b); }
+  Tx(x1 + 14, bot + (lo_ ? 20 : 28), s, K_INK, 14, 0);
+  { const char *a = gp_kg(f), *b = gp_n(y->P); snprintf(s, sizeof s, "%s %s à %s bar.", pu ? "Pousse" : "Tire", a, b); } sayu(s);
+  HP[0] = pt(px, H - sy); HP[1] = pt(x0 + bl * .5, H - top + wl / 2); HP[2] = pt(x1 + 12, H - cy + rh / 2); HP[3] = pt(xp + pw / 2, H - cy);
+  return 4;
+}
+static void moveP(int i, gpt p)
+{
+  gpis *y = &S.Y;
+  if (i == 0) { double v = (p.x - 46) / (W - 92) * y->pm, z = y->pm <= 10 ? .1 : y->pm <= 60 ? .5 : y->pm <= 250 ? 1 : 5; y->P = dmax(.1, dmin(1500, dmin(y->pm, jround(v / z) * z))); return; }
+  if (i == 3) { double bl = (W - 140) * .56; y->s = dmax(0, dmin(1, (p.x - 7.5 - 52) / (bl - 31))); return; }
+  double dy = drag.hy - (H - p.y); if (isnan(drag.v)) drag.v = dmax(2, i == 1 ? y->D : y->d);
+  double v = jround(drag.v * exp(dy / 90));
+  if (i == 1) y->D = dmax(5, dmax(y->d + 1, dmin(1000, v))); else y->d = dmax(0, dmin(y->D - 1, v < 3 ? 0 : v));
+}
+static void nudP(int i, int x)
+{
+  gpis *y = &S.Y;
+  if (i == 0) { double z = y->P < 20 ? .1 : 1; y->P = dmax(.1, dmin(1500, jround(y->P / z + x) * z)); }
+  else if (i == 1) y->D = dmax(5, dmax(floor(y->d) + 1, dmin(1000, jround(y->D) + x)));
+  else if (i == 2) y->d = dmax(0, dmin(y->D - 1, jround(y->d) + x));
+  else y->s = dmax(0, dmin(1, y->s + x * .04));
+}
+
+static const char *rv(const char *id) { for (int i = 0; i < nrows; i++) if (!strcmp(ROWS[i].id, id)) return ROWS[i].v; return ""; }
+static const char *rvs(const char *id) { const char *s = rv(id); return !strncmp(s, "AC-", 3) && (s[3] == '1' || s[3] == '3') && s[4] == ' ' ? s + 5 : s; }
+static void coil(double x, double y1, double y2, int c) { double s = (y2 - y1) / 4; for (int i = 0; i < 4; i++) Ahalf(x, y1 + s * (i + .5), s / 2, c, 3); }
+static void capa(double x, double yy) { Lp(x - 15, yy - 5, x + 15, yy - 5, K_RED, 4); Lp(x - 15, yy + 5, x + 15, yy + 5, K_RED, 4); }
+static int dr_e(void)
+{
+  if (pass != 1) return 0;
+  gelec *y = &S.E; gel e; char s[96]; const char *h = hl();
+  nrows = geo_rows_e(y, ROWS); geo_elec(y, &e);
+  if (!drag.on || y->lm < y->L) { static const double LM[6] = {50, 100, 200, 400, 1000, 2000}; y->lm = 2000; for (int i = 0; i < 6; i++) if (LM[i] >= y->L * 1.2) { y->lm = LM[i]; break; } }
+  int lo = H < 240;
+  double x0 = 40, w = W - 80, yp = lo ? 34 : 40, yl = H - (lo ? 16 : 34), lp = log(400 / .1), px = x0 + w * dmax(0, dmin(1, log(y->P / .1) / lp)),
+         lx = x0 + w * y->L / y->lm, yc = (yp + yl) / 2 - (lo ? 2 : 4);
+  Lp(x0, yp, x0 + w, yp, K_GRID, 9); Lp(x0, yp, px, yp, K_RED, 9);
+  snprintf(s, sizeof s, "P = %s kW", gp_n(y->P)); Tx(dmax(60, dmin(W - 60, px)), yp - 26, s, K_RED, 16, 1);
+  Lp(x0, yl, x0 + w, yl, K_GRID, 9); Lp(x0, yl, lx, yl, K_RED, 9);
+  snprintf(s, sizeof s, "L = %s m", gp_n(y->L)); Tx(lx > W / 2.0 ? lx - 78 : lx + 78, yl - (lo ? 15 : 20), s, K_RED, 16, 1);   /* HTML : yl sur petit écran, illisible sur la barre */
+  int ph3 = (e.vf ? 3 : y->ph) == 3;
+  if (!strcmp(h, "cosc") && !e.vf && e.Q > 1e-6 && e.st != GE_VAR) {
+    double Hh = (yl - yp) - (lo ? 50 : 84), Wd = W - 190, kk = dmin(Wd / e.Pa, Hh / e.Q1), a = 70 + (Wd - kk * e.Pa) / 2, b = a + kk * e.Pa, g = yc + kk * e.Q1 / 2,
+           q2 = g - kk * (e.Q1 - e.Q), q1 = g - kk * e.Q1;
+    Ld(a, g, b, q1, K_DIM, 2.5f); Lp(a, g, b, q2, K_BLUE, 4); Lp(a, g, b, g, K_INK, 4); Lp(b, g, b, q2, K_BLUE, 4); Lp(b, q2, b, q1, K_RED, 6);
+    snprintf(s, sizeof s, "P = %s kW", gp_n(e.Pa)); Tx((a + b) / 2, g + 15, s, K_INK, 13, 1);
+    snprintf(s, sizeof s, "Qc = %s kvar", gp_n(e.Q)); Tx(b + 8, (q1 + q2) / 2, s, K_RED, 14, 0);
+    { const char *u = gp_n(y->cos), *v = gp_n(y->cv); snprintf(s, sizeof s, "cos φ %s → %s", u, v); } Tx(a - 6, q1 + 4, s, K_INK, 14, 0);
+  } else if (!strcmp(h, "cmot") && !e.vf && y->ty == GE_AS && (y->ph == 1 || y->P <= 2.2)) {
+    double a = W * .16, b = W * .84, u = yc - (lo ? 32 : 48), v = yc + (lo ? 32 : 48), m = a + (b - a) * .3, z = a + (b - a) * .72;
+    Lp(a, u, b - 30, u, K_INK, 2); Lp(a, v, b - 30, v, K_INK, 2); Tx(a - 12, u, "L", K_INK, 15, 1); Tx(a - 12, v, "N", K_INK, 15, 1);
+    if (y->ph == 1) {
+      Lp(m, u, m, yc - 20, K_INK, 2); coil(m, yc - 20, yc + 20, K_BLUE); Lp(m, yc + 20, m, v, K_INK, 2); Tx(m - 12, yc, "principal", K_BLUE, 13, 2);
+      Lp(z, u, z, u + 12, K_INK, 2); capa(z, u + 17); Lp(z, u + 22, z, yc - 2, K_INK, 2); coil(z, yc - 2, yc + 26, K_VIO); Lp(z, yc + 26, z, v, K_INK, 2);
+      Tx(z + 18, yc + 12, "auxiliaire", K_VIO, 13, 0); Tx(z + 24, u + 17, rv("cmot"), K_RED, 14, 0);
+    } else {
+      coil(m, yc - 20, yc + 20, K_BLUE); Lp(m, u, m, yc - 20, K_INK, 2); Lp(m, yc + 20, m, v, K_INK, 2); Lp(m, u, z, yc, K_BLUE, 3); Lp(m, v, z, yc, K_BLUE, 3);
+      Tx(m - 12, yc, "moteur Δ", K_BLUE, 13, 2); Lp(z, yc, z, u + 22, K_INK, 2); capa(z, u + 12); Lp(z, u + 7, z, u, K_INK, 2); Tx(z + 24, u + 14, rv("cmot"), K_RED, 14, 0);
+    }
+  } else {
+    double c[5] = {.09 * W, .28 * W, .47 * W, .65 * W, .91 * W}, r = lo ? 17 : 21, mx = c[4] - 4, y1 = yc + r + (lo ? 11 : 16);
+#define ON(x) (!strcmp(h, x))
+#define LB(x, a, b, k) do { Tx(x, y1, a, (k) ? K_RED : K_DIM, 13, 1); Tx(x, y1 + (lo ? 15 : 18), b, (k) ? K_RED : K_INK, 14, 1); } while (0)
+    Lp(c[0], yc, c[3] + 12, yc, ON("cour") ? K_RED : K_INK, 2.5f);
+    Lp(c[3] + 12, yc, mx - r, yc, ON("sect") || ON("chut") ? K_RED : K_BLUE, 2.5f + (float)dmin(7, sqrt(e.K.s != 0 ? e.K.s : 1) * .6));
+    for (int i = 0; i < (y->ph == 3 ? 3 : 2); i++) Lp(c[0] + 8 + i * 6, yc + 6, c[0] + 14 + i * 6, yc - 6, K_INK, 2);
+    disc_px((float)c[0] - 4, (float)yc, 5, K_INK, 2, K_INK, LV_OPA_COVER);
+    snprintf(s, sizeof s, "%s V", gp_n(y->U)); LB(c[0] + 6, "Réseau", s, 0);
+    int k = ON("disj") ? K_RED : K_BLUE;
+    Lp(c[1] - 13, yc, c[1] + 13, yc, K_BG, 7); Lp(c[1] - 13, yc, c[1] + 11, yc - 13, k, 3);
+    Lp(c[1] + 9, yc - 5, c[1] + 18, yc + 5, k, 2.5f); Lp(c[1] + 18, yc - 5, c[1] + 9, yc + 5, k, 2.5f); LB(c[1], "Disj.", rvs("disj"), ON("disj"));
+    k = ON("cont") ? K_RED : K_BLUE;
+    Lp(c[2] - 13, yc, c[2] + 13, yc, K_BG, 7); Lp(c[2] - 13, yc, c[2] + 11, yc - 13, k, 3); Ahalf(c[2] + 13, yc, 5, k, 2.5f);
+    LB(c[2], "Contact.", e.st == GE_YD ? "Y-Δ" : rvs("cont"), ON("cont"));
+    k = ON("rela") || ON("ali") ? K_RED : K_BLUE;
+    if (e.mot) {
+      Rp(c[3] - 12, yc - 11, 24, 22, K_BG, 1, k, 2.5f, 3);
+      if (e.st == GE_VAR) Tx(c[3], yc, "~", k, 18, 1);
+      else { double X0 = c[3] - 12; Lp(X0, yc, X0 + 7, yc, k, 2); Lp(X0 + 7, yc, X0 + 7, yc - 5, k, 2); Lp(X0 + 7, yc - 5, X0 + 16, yc - 5, k, 2); Lp(X0 + 16, yc - 5, X0 + 16, yc, k, 2); Lp(X0 + 16, yc, X0 + 24, yc, k, 2); }
+      LB(c[3], e.st == GE_VAR ? "Variat." : "Relais", e.vf && ON("ali") ? gp_A1(e.Is) : rvs("rela"), ON("rela") || ON("ali"));
+    }
+    k = ON("dem") || ON("vit") ? K_RED : K_BLUE;
+    if (e.mot) { disc_px((float)mx, (float)yc, (int)r, K_BG, lw_(3), k, LV_OPA_COVER); Tx(mx, yc - 5, y->ty == GE_SY ? "MS" : "M", k, 15, 1); Tx(mx, yc + 10, ph3 ? "3~" : "1~", k, 13, 1); }
+    else { Rp(mx - r, yc - 11, 2 * r, 22, K_BG, 1, k, 3, 3); Tx(mx, yc, "R", k, 15, 1); }
+    if (ON("vit") && e.mot) snprintf(s, sizeof s, "%ld tr", (long)gp_round(e.nr)); else strcpy(s, ON("dem") ? gp_A1(e.Id) : gp_A1(e.I));
+    LB(mx - 4, ON("dem") ? "Démarr." : e.mot ? "Moteur" : "Charge", s, ON("dem") || ON("vit") || ON("cour"));
+    if (ON("chut")) snprintf(s, sizeof s, "ΔU %s %%", gp_n(e.K.du));
+    else if (e.K.s != 0) snprintf(s, sizeof s, "%s mm²", e.vf && e.K.s > 16 ? gp_n(e.K.s) : e.K.cab);
+    else strcpy(s, "trop fort");
+    Tx(dmin((c[3] + mx) / 2, W - 64), yc - r - (lo ? 5 : 12), s, ON("sect") || ON("chut") || e.K.s == 0 ? K_RED : K_INK, 14, 1);
+    if (e.vf) {
+      if (e.fd.s != 0) snprintf(s, sizeof s, "%s mm²", e.fd.s > 16 ? gp_n(e.fd.s) : e.fd.cab); else strcpy(s, "trop fort");
+      Tx(c[2] + W * .02, yc - r - (lo ? 5 : 12), s, ON("ali") || e.fd.s == 0 ? K_RED : K_INK, 14, 1);
+      if (ON("ali")) Lp(c[2] + 18, yc, c[3] - 13, yc, K_RED, 5);
+    }
+#undef ON
+#undef LB
+  }
+  if (e.vf) { const char *a = gp_A1(e.Is), *b = gp_A1(e.I); snprintf(s, sizeof s, "Entrée ≈ %s, moteur %s.", a, b); }
+  else { const char *a = gp_A1(e.I); if (e.K.s != 0) snprintf(s, sizeof s, "%s : câble %s mm².", a, e.K.cab); else snprintf(s, sizeof s, "%s : câble hors tableau.", a); }
+  sayu(s);
+  HP[0] = pt(px, H - yp); HP[1] = pt(lx, H - yl); return 2;
+}
+static double nrP(double v)                          /* puissance normalisée la plus proche (en log) */
+{
+  double a = GE_PKW[0];
+  for (int i = 1; i < 29; i++) if (fabs(log(GE_PKW[i] / v)) < fabs(log(a / v))) a = GE_PKW[i];
+  return a;
+}
+static void setPw(double v) { S.E.P = dmax(.01, dmin(1000, v)); }
+static void moveE(int i, gpt p)
+{
+  gelec *y = &S.E; double f = dmax(0, dmin(1, (p.x - 40) / (W - 80)));
+  if (i == 0) setPw(nrP(.1 * pow(4000, f)));
+  else { double z = y->lm > 200 ? 5 : 1; y->L = dmax(1, jround(f * y->lm / z) * z); }
+}
+static void nudE(int i, int x)
+{
+  gelec *y = &S.E;
+  if (i == 0) {
+    double L = 0;
+    if (x > 0) { for (int j = 0; j < 29; j++) if (GE_PKW[j] > y->P + 1e-9) { L = GE_PKW[j]; break; } }
+    else for (int j = 0; j < 29; j++) if (GE_PKW[j] < y->P - 1e-9) L = GE_PKW[j];
+    if (L != 0) setPw(L);
+  } else y->L = dmax(1, dmin(2000, y->L + x));
+}
+
+static int dr(void) { return S.t == 'p' ? dr_p() : S.t == 'e' ? dr_e() : S.t == 'c' ? dr_c() : S.t == 't' ? dr_t() : S.t == 'g' ? dr_g() : S.t == 'f' ? dr_f() : S.t == 'i' ? dr_i() : dr_h(); }
 static void iext(double a, double b, double *l, double *h)   /* ext() du HTML */
 {
   *l = *h = 0;
@@ -671,6 +908,8 @@ static int rows_tab(int t, grow *R)
 {
   if (t == 4) return nCL ? gs_rows_f(CL, nCL, (int)(cu() - CL), S.C.x, S.C.ox - S.C.hx, S.C.ox + S.C.hx, R) : 0;
   if (t == 5) { if (!gi_ok) return 0; icalc(); return gs_rows_i(&GI, S.I.a, S.I.b, S.I.n, R); }
+  if (t == 6) return geo_rows_p(&S.Y, R);
+  if (t == 7) return geo_rows_e(&S.E, R);
   return t == 0 ? geo_rows_c(S.r, S.al, R) : t == 1 ? geo_rows_t(S.P, R) : t == 2 ? geo_rows_g(S.th, R) : geo_rows_h((const double (*)[5])S.q, S.r, R);
 }
 
@@ -777,7 +1016,7 @@ static void draw(int refit)
   if (!cv || !G) return;
   if (refit) fit();
   uint16_t bg = c565(COL[K_BG]); for (int i = 0; i < W * H; i++) buf[i] = bg;
-  if (S.t != 'f' && S.t != 'i') grid();
+  if (S.t != 'f' && S.t != 'i' && !pix()) grid();
   pass = 0; dr();
   lv_canvas_init_layer(cv, &layer); pass = 1; ntx = 0;
   nhp = dr();
@@ -798,7 +1037,7 @@ static void draw(int refit)
 static void soft(void)
 {
   int bad = 0;
-  if (S.t == 'f') { draw(1); return; }
+  if (S.t == 'f' || pix()) { draw(1); return; }
   for (int i = 0; i < nhp; i++) { float x = X(HP[i]), y = Y(HP[i]); if (x < 30 || x > W - 30 || y < 26 || y > H - 26) bad = 1; }
   if (S.t == 'i') {
     double l, u; iext(S.I.a, S.I.b, &l, &u); icalc(); int c = !gi_ok || GI.bad_;
@@ -836,6 +1075,8 @@ static void tmove(int i, gpt q)
 static void move(int i, gpt p)
 {
   if (S.t == 'i') { setI(i, p.x); touch(); return; }
+  if (S.t == 'p') { moveP(i, p); touch(); return; }
+  if (S.t == 'e') { moveE(i, p); touch(); return; }
   double ang = atan2(p.y, p.x) * DEG + 360; if (ang >= 360) ang -= 360;
   if (S.t == 'c') {
     if (i == 0) { double z = step / 10; S.r = dmax(z * 2, jround(hypot(p.x, p.y) / z) * z); }
@@ -855,6 +1096,8 @@ static void nudge(int x, int y)
   int i = sel(); anim_stop();
   if (S.t == 'f') { setX(S.C.x + x * gs_nice(52 / k) / 20); if (S.C.x < S.C.ox - S.C.hx || S.C.x > S.C.ox + S.C.hx) S.C.ox = S.C.x; touch(); draw(1); return; }
   if (S.t == 'i') { setI(i, HP[i].x + x * gs_nice(52 / k) / 20); touch(); soft(); return; }
+  if (S.t == 'p') { nudP(i, x); touch(); draw(0); return; }
+  if (S.t == 'e') { nudE(i, x); touch(); draw(0); return; }
   if (S.t == 'g') S.th = geo_md(jround(S.th) + x);
   else if (S.t == 'h' && thn() == 6) { move(i, pt(HP[i].x + x * .05, HP[i].y + y * .05)); }
   else if (S.t == 'h') { int h = thn(); double a[5]; memcpy(a, S.q[h], sizeof a); a[i] = geo_md(jround(a[i]) + x); if (geo_th_ok(h, a)) memcpy(S.q[h], a, sizeof a); }
@@ -894,7 +1137,7 @@ static void cv_ev(lv_event_t *e)
     for (int i = 0; i < nhp; i++) { float q = hypotf(X(HP[i]) - x, Y(HP[i]) - y); if (q < d) { d = q; n = i; } }
     if (n >= 0) *selp() = n;
     int i = sel(); if (i >= nhp) i = *selp() = 0;
-    drag.on = 1; drag.i = i; drag.go = 0; drag.x = p.x; drag.y = p.y; drag.hx = X(HP[i]); drag.hy = Y(HP[i]);
+    drag.on = 1; drag.i = i; drag.go = 0; drag.v = NAN; drag.x = p.x; drag.y = p.y; drag.hx = X(HP[i]); drag.hy = Y(HP[i]);
     draw(0);
   } else if (c == LV_EVENT_PRESSING && drag.on) {
     int dx = p.x - drag.x, dy = p.y - drag.y;
@@ -947,6 +1190,12 @@ static void tools_build(void)
   const char *N = pnames(); int x = 0, n = (int)strlen(N);
   if (S.t == 'h') { animb = mkbtn(tools, anim.on ? "Arreter" : "Animer", x, 70, anim_ev, 0, 0); x += 78; }
   else { mkbtn(tools, "Saisir", x, 62, popup, 0, 0); x += 70; }
+  if (S.t == 'p') {                                  /* Piston : 4 points, boutons plus étroits */
+    animb = mkbtn(tools, anim.on ? "Arreter" : "Animer", x, 70, anim_ev, 0, 0); x += 78;
+    for (int i = 0; i < n; i++) { char t[2] = {N[i], 0}; ptb[i] = mkbtn(tools, t, x, 30, pt_ev, i, 0); x += 33; }
+    x += 4; mkbtn(tools, LV_SYMBOL_MINUS, x, 36, nud_ev, 2, 1); mkbtn(tools, LV_SYMBOL_PLUS, x + 39, 36, nud_ev, 1, 1);
+    return;
+  }
   if (S.t == 'f' || S.t == 'i') { animb = mkbtn(tools, anim.on ? "Arreter" : "Animer", x, 70, anim_ev, 0, 0); x += 78; }
   if (S.t == 'f') {
     mkbtn(tools, "+", x, 32, zoom_ev, 1, 0); mkbtn(tools, "-", x + 35, 32, zoom_ev, 2, 0); mkbtn(tools, LV_SYMBOL_HOME, x + 70, 32, zoom_ev, 0, 0);
@@ -974,6 +1223,7 @@ static void anim_ev(lv_event_t *e)
   if (anim.on) { int f = S.t == 'f'; anim_stop(); if (f) draw(1); return; }
   if (S.t == 'f') { anx = S.C.x; ani = S.C.ox - S.C.hx; aon = 1; }
   if (S.t == 'i') { if (!on("trap")) strcpy(S.hl[5], "rect"); S.I.n = 1; draw(1); }
+  if (S.t == 'p') { if (S.Y.s >= 1) S.Y.dir = -1; if (S.Y.s <= 0) S.Y.dir = 1; }
   anim.on = 1; anim.t = HAL_GetTick(); lv_label_set_text(lv_obj_get_child(animb, 0), "Arreter");
 }
 static void anim_step(uint32_t dt)
@@ -985,6 +1235,11 @@ static void anim_step(uint32_t dt)
     S.C.x = ani; draw(1); return;
   }
   if (S.t == 'i') { if (S.I.n >= 60) { anim_stop(); draw(0); return; } S.I.n++; draw(0); return; }   /* rectangles */
+  if (S.t == 'p') {                                  /* piston : va-et-vient, plus vite en rentrant (débit / surface) */
+    gpis *y = &S.Y; y->s += y->dir * .012 * (y->dir > 0 ? 1 : dmin(3, gp_Ap(y) / gp_Aa(y)));
+    if (y->s >= 1 || y->s <= 0) { y->s = dmax(0, dmin(1, y->s)); y->dir = -y->dir; if (on("push") || on("pull")) strcpy(S.hl[ti()], y->dir > 0 ? "push" : "pull"); }
+    draw(0); return;
+  }
   int h = thn(), j = TH4[h]; double q[5]; memcpy(q, S.q[h], sizeof q);
   q[j] = geo_md(q[j] + anim.dir);
   if (geo_th_ok(h, q)) memcpy(S.q[h], q, sizeof q); else anim.dir = -anim.dir;
@@ -1000,7 +1255,7 @@ static void tab(char t)
 static void dd_ev(lv_event_t *e) { (void)e; tab(TABS[lv_dropdown_get_selected(dd)]); }
 
 /* ---------------------------------------------------------------- saisie au clavier (fenêtre) */
-static struct { lv_obj_t *ta[5], *kb, *err, *sl, *sll, *mode, *snap, *nl, *exd; double raw[5]; char shown[5][32]; int busy, force; } PU;
+static struct { lv_obj_t *ta[12], *kb, *err, *sl, *sll, *mode, *snap, *nl, *exd, *sc, *sum, *cb_au, *cb_iea; double raw[12]; char shown[12][32], key[12]; const char *lab[12]; int busy, force, n; } PU;
 static double num(const char *t)                     /* num() du HTML : NaN si invalide */
 {
   char s[40]; int n = 0;
@@ -1046,7 +1301,11 @@ static void pu_input(lv_event_t *e)
   }
   touch(); draw(1); pu_fill();
 }
-static void pu_focus(lv_event_t *e) { lv_keyboard_set_textarea(PU.kb, lv_event_get_target(e)); }
+static void pu_focus(lv_event_t *e)
+{
+  lv_obj_t *ta = lv_event_get_target(e); lv_keyboard_set_textarea(PU.kb, ta);
+  if (PU.sc) { lv_obj_remove_flag(PU.kb, LV_OBJ_FLAG_HIDDEN); lv_obj_set_height(PU.sc, 118 - 34); lv_obj_update_layout(PU.sc); lv_obj_scroll_to_view(ta, LV_ANIM_OFF); }
+}
 static void pu_close(lv_event_t *e) { (void)e; if (pop) { lv_obj_delete_async(pop); pop = NULL; } soft(); }
 static void pu_slider(lv_event_t *e)
 {
@@ -1216,6 +1475,193 @@ static void pu_fi(void)
   PU.force = 1; pu_fill_fi();
   lv_keyboard_set_textarea(PU.kb, PU.ta[0]); lv_obj_add_state(PU.ta[0], LV_STATE_FOCUSED);
 }
+/* ---- saisie Piston et Électricité : grille de champs qui défile ; le clavier n'apparaît qu'au toucher d'un champ */
+#define FCW 156
+static int fx_, fy_;
+static void pe_place(int span, int *x, int *y) { if (fx_ + span > 3) { fx_ = 0; fy_ += 50; } *x = 4 + fx_ * FCW; *y = fy_; fx_ += span; }
+static void pe_row(void) { if (fx_) { fx_ = 0; fy_ += 50; } }
+static lv_obj_t *pe_lbl(const char *utf8, int x, int y, int w, uint32_t c, const lv_font_t *f)
+{
+  char t[400]; geo_tr(t, sizeof t, utf8);
+  lv_obj_t *l = lv_label_create(PU.sc); lv_label_set_text(l, t); lv_obj_set_pos(l, x, y); lv_obj_set_width(l, w);
+  if (w < AW / 2) lv_label_set_long_mode(l, LV_LABEL_LONG_DOT);    /* libellé de champ : une ligne */
+  lv_obj_set_style_text_font(l, f, 0); lv_obj_set_style_text_color(l, lv_color_hex(c), 0); return l;
+}
+static void pu_in_pe(lv_event_t *e);
+static void pe_num(const char *lab, char key)
+{
+  int x, y; pe_place(1, &x, &y); pe_lbl(lab, x, y, FCW - 6, COL[K_DIM], SMALL);
+  lv_obj_t *ta = lv_textarea_create(PU.sc); lv_obj_set_pos(ta, x, y + 15); lv_obj_set_size(ta, FCW - 8, 32);
+  lv_textarea_set_one_line(ta, true); lv_textarea_set_accepted_chars(ta, "0123456789.,- "); lv_textarea_set_max_length(ta, 16);
+  lv_obj_set_style_text_font(ta, FONT, 0); lv_obj_set_style_pad_ver(ta, 6, 0);
+  lv_obj_add_event_cb(ta, pu_in_pe, LV_EVENT_VALUE_CHANGED, NULL); lv_obj_add_event_cb(ta, pu_focus, LV_EVENT_FOCUSED, NULL);
+  PU.ta[PU.n] = ta; PU.key[PU.n] = key; PU.lab[PU.n] = lab; PU.n++;
+}
+static lv_obj_t *pe_dd2(const char *lab, const char *opts, int sel_, lv_event_cb_t cb, intptr_t ud, int span)
+{
+  int x, y; pe_place(span, &x, &y); pe_lbl(lab, x, y, span * FCW - 6, COL[K_DIM], SMALL);
+  lv_obj_t *d = lv_dropdown_create(PU.sc); lv_obj_set_pos(d, x, y + 15); lv_obj_set_size(d, span * FCW - 8, 32);
+  lv_dropdown_set_options(d, opts); lv_dropdown_set_selected(d, (uint32_t)sel_);
+  lv_obj_set_style_text_font(d, SMALL, 0); lv_obj_set_style_pad_ver(d, 8, 0); lv_obj_set_style_pad_hor(d, 4, 0);
+  lv_obj_t *l = lv_dropdown_get_list(d); if (l) lv_obj_set_style_text_font(l, FONT, 0);
+  lv_obj_add_event_cb(d, cb, LV_EVENT_VALUE_CHANGED, (void *)ud); return d;
+}
+static lv_obj_t *pe_dd(const char *lab, const char *opts, int sel_, lv_event_cb_t cb, intptr_t ud) { return pe_dd2(lab, opts, sel_, cb, ud, 1); }
+static lv_obj_t *pe_cb(const char *txt, int chk, lv_event_cb_t cb)
+{
+  pe_row(); lv_obj_t *c = lv_checkbox_create(PU.sc); char t[96]; geo_tr(t, sizeof t, txt); lv_checkbox_set_text(c, t);
+  lv_obj_set_pos(c, 4, fy_ + 2); lv_obj_set_style_text_font(c, SMALL, 0); lv_obj_set_style_text_color(c, lv_color_hex(0xFFFFFF), 0);
+  if (chk) lv_obj_add_state(c, LV_STATE_CHECKED);
+  lv_obj_add_event_cb(c, cb, LV_EVENT_VALUE_CHANGED, NULL); fy_ += 28; return c;
+}
+static lv_obj_t *pe_btn(const char *t, int x, int y, int w, lv_event_cb_t cb, intptr_t ud, int act)
+{
+  lv_obj_t *b = lv_button_create(PU.sc); lv_obj_set_pos(b, x, y); lv_obj_set_size(b, w, 32);
+  lv_obj_set_style_bg_color(b, lv_color_hex(act ? 0x0B4F8A : 0x2A3442), 0); lv_obj_set_style_shadow_width(b, 0, 0); lv_obj_set_style_pad_all(b, 1, 0);
+  lv_obj_t *l = lv_label_create(b); lv_label_set_text(l, t); lv_obj_center(l); lv_obj_set_style_text_font(l, SMALL, 0);
+  lv_obj_add_event_cb(b, cb, LV_EVENT_CLICKED, (void *)ud); return b;
+}
+static void pe_text(const char *utf8, uint32_t c) { pe_row(); lv_obj_t *l = pe_lbl(utf8, 4, fy_, AW - 16, c, SMALL); lv_obj_update_layout(l); fy_ += lv_obj_get_height(l) + 8; }
+
+static void pu_fill_pe(void)
+{
+  if (S.t == 'p') {
+    gpis *y = &S.Y;
+    for (int i = 0; i < PU.n; i++) { char k = PU.key[i];
+      pu_set(i, k == 'P' ? y->P : k == 'D' ? y->D : k == 'd' ? y->d : k == 'c' ? y->c : k == 'r' ? y->r : k == 'q' ? y->q : gp_kgf(y, gp_aAct(y))); }
+    return;
+  }
+  gelec *y = &S.E; gel e; geo_elec(y, &e);
+  for (int i = 0; i < PU.n; i++) { char k = PU.key[i];
+    pu_set(i, k == 'P' ? y->P : k == 'I' ? e.I : k == 'U' ? y->U : k == 'c' ? y->cos : k == 'e' ? y->eta : k == 'i' ? y->ie : k == 'l' ? y->la :
+              k == 'g' ? y->g : k == 'v' ? y->cv : k == 'L' ? y->L : k == 't' ? y->dv : y->T); }
+  if (PU.cb_au) { if (y->au) lv_obj_add_state(PU.cb_au, LV_STATE_CHECKED); else lv_obj_remove_state(PU.cb_au, LV_STATE_CHECKED); }
+  if (PU.cb_iea) { if (y->iea) lv_obj_add_state(PU.cb_iea, LV_STATE_CHECKED); else lv_obj_remove_state(PU.cb_iea, LV_STATE_CHECKED); }
+  if (PU.sum) { char *b = G->ex; geo_e_sum(y, b, sizeof G->ex); geo_tr(G->tr, sizeof G->tr, b); lv_label_set_text(PU.sum, G->tr); }
+}
+static const struct { char k; double lo, hi; const char *m; } PLIM[6] = {
+  {'P', .1, 1500, "La pression doit être entre 0,1 et 1 500 bar."}, {'D', 5, 1000, "Le diamètre du piston doit être entre 5 et 1 000 mm."},
+  {'d', 0, 999, "Le diamètre de la tige doit être entre 0 et 999 mm."}, {'c', 1, 1e4, "La course doit être entre 1 et 10 000 mm."},
+  {'r', 10, 100, "Le rendement doit être entre 10 et 100 %."}, {'q', .01, 1e4, "Le débit doit être entre 0,01 et 10 000 L/min."}};
+static const struct { char k; double lo, hi; } ELIM[11] = {{'P', .01, 1000}, {'U', 12, 1000}, {'e', 10, 100}, {'c', .1, 1}, {'L', 1, 2000}, {'t', .5, 15},
+  {'T', 10, 60}, {'g', 0, 20}, {'v', .8, 1}, {'i', .1, 1000}, {'l', 1, 500}};
+static void pu_in_pe(lv_event_t *ev)
+{
+  if (PU.busy) return;
+  lv_obj_t *ta = lv_event_get_target(ev); int i = 0; while (i < PU.n && PU.ta[i] != ta) i++;
+  if (i >= PU.n) return;
+  char k = PU.key[i]; double v = num(lv_textarea_get_text(ta));
+  if (S.t == 'p') {
+    gpis *y = &S.Y; anim_stop();
+    if (k == 'F') { const char *m = gp_force(y, v); if (m) { pu_err_tr(m); return; } }
+    else {
+      int j = 0; while (PLIM[j].k != k) j++;
+      if (!(v >= PLIM[j].lo && v <= PLIM[j].hi)) { pu_err_tr(PLIM[j].m); return; }
+      if ((k == 'D' && v <= y->d) || (k == 'd' && v >= y->D)) { pu_err_tr("La tige doit être plus petite que le piston."); return; }
+      if (k == 'P') y->P = v; else if (k == 'D') y->D = v; else if (k == 'd') y->d = v; else if (k == 'c') y->c = v; else if (k == 'r') y->r = v; else y->q = v;
+    }
+  } else {
+    gelec *y = &S.E;
+    if (k == 'I') {
+      if (!(v > 0 && v <= 2000)) { pu_err_tr("Entrez un courant entre 0 et 2 000 A."); return; }
+      double P = geo_e_fromI(y, v); if (P == 0) { pu_err_tr("Puissance hors limites pour ce courant."); return; }
+      y->P = P;
+    } else {
+      int j = 0; while (ELIM[j].k != k) j++;
+      if (!(v >= ELIM[j].lo && v <= ELIM[j].hi)) {
+        char m[160]; const char *a = gp_n(ELIM[j].lo), *b = gp_n(ELIM[j].hi);
+        snprintf(m, sizeof m, "%s : entrez une valeur entre %s et %s.", PU.lab[i], a, b); pu_err_tr(m); return;
+      }
+      if (k == 'e' || k == 'c') y->au = 0;
+      if (k == 'i') y->iea = 0;
+      double *d = k == 'P' ? &y->P : k == 'U' ? &y->U : k == 'e' ? &y->eta : k == 'c' ? &y->cos : k == 'L' ? &y->L : k == 't' ? &y->dv :
+                  k == 'T' ? &y->T : k == 'g' ? &y->g : k == 'v' ? &y->cv : k == 'i' ? &y->ie : &y->la;
+      *d = v;
+    }
+  }
+  pu_err(NULL); touch(); draw(0); pu_fill_pe();
+}
+static void pe_rebuild(void *u) { (void)u; if (pop) { int32_t sy = PU.sc ? lv_obj_get_scroll_y(PU.sc) : 0; pu_build(); if (PU.sc) lv_obj_scroll_to_y(PU.sc, sy, LV_ANIM_OFF); } }
+static void pe_changed(void) { pu_err(NULL); touch(); draw(0); lv_async_call(pe_rebuild, NULL); }
+static void pe_dir(lv_event_t *e) { int z = (int)(intptr_t)lv_event_get_user_data(e); anim_stop(); S.Y.dir = z; strcpy(S.hl[ti()], z > 0 ? "push" : "pull"); pe_changed(); }
+static void pe_mode(lv_event_t *e) { S.Y.m = (int)lv_dropdown_get_selected(lv_event_get_target(e)); touch(); }
+static void pe_ex(lv_event_t *e)
+{
+  static const double PX[4][5] = {{6, 50, 20, 100, 60}, {160, 63, 36, 400, 20}, {200, 80, 45, 250, 8}, {60, 80, 0, 80, 100}};
+  int i = (int)lv_dropdown_get_selected(lv_event_get_target(e)); gpis *y = &S.Y; anim_stop();
+  y->P = PX[i][0]; y->D = PX[i][1]; y->d = PX[i][2]; y->c = PX[i][3]; y->q = PX[i][4]; y->dir = 1; y->s = .45; strcpy(S.hl[ti()], "push");
+  pu_err(NULL); touch(); draw(1); lv_async_call(pe_rebuild, NULL);
+}
+static void pe_ph(lv_event_t *e) { int p = (int)(intptr_t)lv_event_get_user_data(e); S.E.ph = p; S.E.U = p == 3 ? 400 : 230; pe_changed(); }
+static const int GRV[6] = {1, 2, 3, 4, 6, 9};
+static void pe_sel(lv_event_t *e)
+{
+  int q = (int)(intptr_t)lv_event_get_user_data(e), v = (int)lv_dropdown_get_selected(lv_event_get_target(e)); gelec *y = &S.E;
+  switch (q) { case 0: y->ty = v; y->au = 1; break; case 1: y->st = v; break; case 2: y->mat = v; break; case 3: y->iso = v; break;
+    case 4: y->po = v; break; case 5: y->gr = GRV[v]; break; default: y->pp = v + 1; }
+  pe_changed();
+}
+static void pe_au(lv_event_t *e) { S.E.au = lv_obj_has_state(lv_event_get_target(e), LV_STATE_CHECKED); pe_changed(); }
+static void pe_iea(lv_event_t *e) { S.E.iea = lv_obj_has_state(lv_event_get_target(e), LV_STATE_CHECKED); pe_changed(); }
+static void pe_kbhide(lv_event_t *e)
+{
+  (void)e; if (!PU.kb) return;
+  lv_obj_add_flag(PU.kb, LV_OBJ_FLAG_HIDDEN); lv_obj_set_height(PU.sc, AH - 34);
+  for (int i = 0; i < PU.n; i++) lv_obj_remove_state(PU.ta[i], LV_STATE_FOCUSED);
+}
+static void pu_pe(void)
+{
+  PU.err = pu_lbl("", 4, 4, COL[K_RED]); lv_obj_set_width(PU.err, AW - 78); lv_label_set_long_mode(PU.err, LV_LABEL_LONG_WRAP);
+  lv_obj_set_style_text_font(PU.err, SMALL, 0);
+  PU.sc = lv_obj_create(pop); lv_obj_set_pos(PU.sc, 0, 34); lv_obj_set_size(PU.sc, AW, AH - 34);
+  lv_obj_set_style_bg_opa(PU.sc, 0, 0); lv_obj_set_style_border_width(PU.sc, 0, 0); lv_obj_set_style_pad_all(PU.sc, 0, 0);
+  lv_obj_set_style_pad_bottom(PU.sc, 8, 0); lv_obj_set_scroll_dir(PU.sc, LV_DIR_VER);
+  fx_ = 0; fy_ = 0; int x, y;
+  if (S.t == 'p') {
+    gpis *Y = &S.Y;
+    pe_place(1, &x, &y); pe_lbl("Sens", x, y, FCW - 6, COL[K_DIM], SMALL);
+    pe_btn("Pousser", x, y + 15, 72, pe_dir, 1, Y->dir > 0); pe_btn("Tirer", x + 76, y + 15, 72, pe_dir, -1, Y->dir < 0);
+    pe_dd2("Si je tape une force, calculer", "la pression necessaire\nle diametre du piston necessaire", Y->m, pe_mode, 0, 2);
+    pe_num("Pression P (bar)", 'P'); pe_num("Force (kg)", 'F'); pe_num("Diamètre piston D (mm)", 'D');
+    pe_num("Diamètre tige d (mm)", 'd'); pe_num("Course (mm)", 'c'); pe_num("Débit (L/min)", 'q');
+    pe_num("Rendement (%)", 'r');
+    { lv_obj_t *d = pe_dd("Exemples", "Air comprime 6 bar\nHydraulique 160 bar\nPresse 200 bar\nPiston moteur 60 bar", 0, pe_ex, 0); lv_dropdown_set_text(d, "Choisir"); }
+    pe_text("Résultat théorique, sans les chocs ni l'usure. Ne dépassez jamais la pression marquée sur le vérin, la pompe et les flexibles, "
+            "et ne restez pas sous une charge tenue seulement par un vérin.", COL[K_DIM]);
+  } else {
+    gelec *E = &S.E; gel e; geo_elec(E, &e);
+    pe_place(1, &x, &y); pe_lbl("Réseau", x, y, FCW - 6, COL[K_DIM], SMALL);
+    pe_btn("Mono 230 V", x, y + 15, 72, pe_ph, 1, E->ph == 1); pe_btn("Tri 400 V", x + 76, y + 15, 72, pe_ph, 3, E->ph == 3);
+    pe_dd("Type de charge", "Moteur asynchrone\nMoteur synchrone\nResistance (chauffage, four)", E->ty, pe_sel, 0);
+    if (e.mot) pe_dd("Démarrage", "Direct\nEtoile-triangle (tri)\nVariateur", E->st, pe_sel, 1);
+    pe_row(); pe_num("Puissance P (kW)", 'P'); pe_num("Courant I (A)", 'I'); pe_num("Tension U (V)", 'U');
+    pe_num("cos φ", 'c'); pe_num("Rendement η (%)", 'e');
+    PU.cb_au = pe_cb("cos φ et rendement typiques (sinon, plaque)", E->au, pe_au);
+    if (e.mot) {
+      if (e.vf) { pe_num("Courant d'entrée (A)", 'i'); pe_num("Réseau → variateur (m)", 'l'); PU.cb_iea = pe_cb("Courant d'entrée estimé (sinon, notice)", E->iea, pe_iea); }
+      pe_dd("Pôles (50 Hz)", "2 poles, 3 000\n4 poles, 1 500\n6 poles, 1 000\n8 poles, 750", E->pp - 1, pe_sel, 6);
+      if (E->ty == GE_AS) pe_num("Glissement (%)", 'g');
+      if (!e.vf) pe_num("cos φ voulu", 'v');
+    }
+    pe_row(); pe_text("Câble", 0xFFFFFF); fy_ -= 4;
+    pe_num(e.vf ? "Variateur → moteur (m)" : "Longueur (m)", 'L'); pe_num("Chute maximum (%)", 't'); pe_num("Température (°C)", 'T');
+    pe_dd("Métal", "Cuivre\nAluminium", E->mat, pe_sel, 2); pe_dd("Isolant", "PVC (70 \xC2\xB0" "C)\nPRC / XLPE (90 \xC2\xB0" "C)", E->iso, pe_sel, 3);
+    pe_dd("Pose", "Sous tube, goulotte\nFixe au mur", E->po, pe_sel, 4);
+    { int g = 0; while (g < 5 && GRV[g] != E->gr) g++; pe_dd("Circuits groupés", "1\n2\n3\n4\n6\n9", g, pe_sel, 5); }
+    pe_row(); pe_text("Matériel choisi", 0xFFFFFF); fy_ -= 4;
+    pe_row(); PU.sum = pe_lbl("", 4, fy_, AW - 16, COL[K_INK], SMALL); lv_label_set_long_mode(PU.sum, LV_LABEL_LONG_WRAP);
+    pu_fill_pe(); lv_obj_update_layout(PU.sum); fy_ += lv_obj_get_height(PU.sum) + 8;
+    pe_text("Pré-calcul selon les tableaux CEI 60364-5-52. Il ne vérifie ni le court-circuit, ni la protection contre les chocs électriques "
+            "(terre, différentiel). Faites valider par un électricien, coupez et vérifiez l'absence de tension avant de toucher. "
+            "Un condensateur reste chargé après la coupure : déchargez-le.", COL[K_DIM]);
+  }
+  PU.kb = lv_keyboard_create(pop); lv_keyboard_set_mode(PU.kb, LV_KEYBOARD_MODE_NUMBER);
+  lv_obj_set_size(PU.kb, AW, AH - 118); lv_obj_align(PU.kb, LV_ALIGN_TOP_LEFT, 0, 118); lv_obj_add_flag(PU.kb, LV_OBJ_FLAG_HIDDEN);
+  lv_keyboard_set_textarea(PU.kb, NULL);
+  lv_obj_add_event_cb(PU.kb, pe_kbhide, LV_EVENT_READY, NULL);
+  lv_obj_add_event_cb(PU.kb, pe_kbhide, LV_EVENT_CANCEL, NULL);
+  pu_fill_pe();
+}
 static void pu_build(void)
 {
   if (pop) lv_obj_clean(pop); else {
@@ -1227,6 +1673,7 @@ static void pu_build(void)
   int n, fw, y = 40;
   pu_btn("OK", AW - 66, 2, 62, 28, pu_close, 0, 0x0B4F8A);
   if (S.t == 'f' || S.t == 'i') { pu_fi(); return; }
+  if (pix()) { pu_pe(); return; }
   if (S.t == 'g') {
     pu_lbl("Choisir l'angle theta", 6, 8, 0xFFFFFF); pu_lbl("Angle (degres)", 6, y - 18, COL[K_DIM]); n = 1; fw = 110;
     PU.sl = lv_slider_create(pop); lv_obj_set_pos(PU.sl, 140, 50); lv_obj_set_size(PU.sl, AW - 160, 12);
@@ -1277,7 +1724,7 @@ static void pu_build(void)
   pu_fill();
   lv_keyboard_set_textarea(PU.kb, PU.ta[0]); lv_obj_add_state(PU.ta[0], LV_STATE_FOCUSED);
 }
-static void popup(lv_event_t *e) { (void)e; if (S.t == 'f' || S.t == 'i') { int f = aon; anim_stop(); if (f) draw(1); } pu_build(); }
+static void popup(lv_event_t *e) { (void)e; if (S.t == 'p') anim_stop(); if (S.t == 'f' || S.t == 'i') { int f = aon; anim_stop(); if (f) draw(1); } pu_build(); }
 
 /* ---------------------------------------------------------------- sauvegarde 0:/geo.cfg */
 static int cfg_num(const char *v, double *o, double lim)   /* nombre fini, |v| <= lim */
@@ -1292,6 +1739,17 @@ static int valid_hl(int tab_, const char *id)
   for (int i = 0; i < n; i++) if (!strcmp(R[i].id, id)) return 1;
   return 0;
 }
+/* Piston et Électricité : clés, adresse, bornes (entiers : bornes incluses) */
+static const struct { const char *k; double *v; double lo, hi; } CFD[] = {
+  {"yP", &S.Y.P, .1, 1500}, {"yD", &S.Y.D, 5, 1000}, {"yd", &S.Y.d, 0, 999}, {"yc", &S.Y.c, 1, 1e4}, {"yr", &S.Y.r, 10, 100}, {"yq", &S.Y.q, .01, 1e4},
+  {"ys", &S.Y.s, 0, 1}, {"ypm", &S.Y.pm, 1, 1600}, {"eU", &S.E.U, 12, 1000}, {"eP", &S.E.P, .01, 1000}, {"eeta", &S.E.eta, 10, 100},
+  {"ecos", &S.E.cos, .1, 1}, {"eL", &S.E.L, 1, 2000}, {"eT", &S.E.T, 10, 60}, {"edv", &S.E.dv, .5, 15}, {"eg", &S.E.g, 0, 20},
+  {"ecv", &S.E.cv, .8, 1}, {"eie", &S.E.ie, .1, 1000}, {"ela", &S.E.la, 1, 500}, {"elm", &S.E.lm, 1, 2000}};
+static const struct { const char *k; int *v; int lo, hi; } CFI[] = {
+  {"ydir", &S.Y.dir, -1, 1}, {"ym", &S.Y.m, 0, 1}, {"ety", &S.E.ty, 0, 2}, {"eph", &S.E.ph, 1, 3}, {"eau", &S.E.au, 0, 1}, {"emat", &S.E.mat, 0, 1},
+  {"eiso", &S.E.iso, 0, 1}, {"epo", &S.E.po, 0, 1}, {"egr", &S.E.gr, 1, 9}, {"est", &S.E.st, 0, 2}, {"epp", &S.E.pp, 1, 4}, {"eiea", &S.E.iea, 0, 1}};
+#define NCFD ((int)(sizeof CFD / sizeof CFD[0]))
+#define NCFI ((int)(sizeof CFI / sizeof CFI[0]))
 static void cfg_load(void)
 {
   static FIL f; char *b = G->io; UINT br = 0;
@@ -1329,7 +1787,15 @@ static void cfg_load(void)
       if (h && geo_th_ok(h, a)) memcpy(S.q[h], a, sizeof a);
     }
     else if (l[0] == 's' && l[1] == 'h' && l[2] >= '1' && l[2] <= '8' && !l[3]) { int x = atoi(v); if (x >= 0 && x < geo_th_np(l[2] - '0')) S.slh[l[2] - '0'] = x; }
+    else if (l[0] == 'y' || l[0] == 'e') {
+      for (int i = 0; i < NCFD; i++) if (!strcmp(l, CFD[i].k)) { double x; if (cfg_num(v, &x, 1e6) && x >= CFD[i].lo && x <= CFD[i].hi) *CFD[i].v = x; }
+      for (int i = 0; i < NCFI; i++) if (!strcmp(l, CFI[i].k)) { int x = atoi(v); if (x >= CFI[i].lo && x <= CFI[i].hi) *CFI[i].v = x; }
+    }
   }
+  if (S.Y.dir != 1) S.Y.dir = -1;
+  if (S.Y.d >= S.Y.D) S.Y.d = 0;
+  if (S.E.ph != 1) S.E.ph = 3;
+  if (S.E.gr == 5 || S.E.gr == 7 || S.E.gr == 8) S.E.gr = 1;
   sym_build();                                       /* équations illisibles : on les vide, ou on reprend celles du départ */
   for (int i = 0; i < 3; i++) { int ok = blank(S.C.fs[i]); for (int j = 0; j < nCL; j++) if (CL[j].i == i) ok = 1; if (!ok) S.C.fs[i][0] = 0; }
   if (!nCL) { strcpy(S.C.fs[0], "x^2 - 3"); strcpy(S.C.fs[1], "x/2 + 1"); S.C.fs[2][0] = 0; }
@@ -1359,6 +1825,8 @@ static void cfg_save(void)
   n += snprintf(b + n, bsz - (size_t)n, "if=%s\nias=%s\nibs=%s\nin=%d\n", S.I.f, S.I.as, S.I.bs, S.I.n);
   geo_fix(r, S.I.a, 10); n += snprintf(b + n, bsz - (size_t)n, "ia=%s\n", r);
   geo_fix(r, S.I.b, 10); n += snprintf(b + n, bsz - (size_t)n, "ib=%s\n", r);
+  for (int i = 0; i < NCFD; i++) { geo_fix(r, *CFD[i].v, 10); n += snprintf(b + n, bsz - (size_t)n, "%s=%s\n", CFD[i].k, r); }
+  for (int i = 0; i < NCFI; i++) n += snprintf(b + n, bsz - (size_t)n, "%s=%d\n", CFI[i].k, *CFI[i].v);
   f_write(&f, b, (UINT)(n < (int)bsz ? n : (int)bsz - 1), &bw); f_close(&f);
 }
 
@@ -1372,7 +1840,7 @@ void geo_create(lv_obj_t *r, int w, int h, uint16_t *canvas_buf)
     if (ZA) { lv_free(ZA); ZA = NULL; }
     lv_obj_t *l = lv_label_create(root); lv_label_set_text(l, "geo : memoire insuffisante"); return;
   }
-  memset(G, 0, sizeof *G); aon = 0; cal_ver = -1; list_n = 0;
+  memset(G, 0, sizeof *G); gp_bufs(G->gpb); aon = 0; cal_ver = -1; list_n = 0;
   cfg_load();
   dd = lv_dropdown_create(root); lv_obj_set_pos(dd, 2, 2); lv_obj_set_size(dd, 110, BAR - 4);
   lv_dropdown_set_options(dd, TABN);

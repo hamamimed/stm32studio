@@ -123,6 +123,47 @@ void geo_f4(char *o, double x)
   if (n > P) { o[k++] = ','; for (int i = P; i < n && i < P + 4; i++) o[k++] = d[i]; }
   o[k] = 0;
 }
+/* Intl fr-FR, au plus p décimales (nf.format du HTML pour p = 2) */
+void geo_fmt(char *o, double x, int p)
+{
+  if (isnan(x)) { strcpy(o, "NaN"); return; }
+  if (isinf(x)) { strcpy(o, x < 0 ? "-\xE2\x88\x9E" : "\xE2\x88\x9E"); return; }
+  put(o, x < 0, rnd(fabs(x), p), p);
+}
+/* Intl fr-FR, maximumSignificantDigits ns : arrondi de l'écriture la plus courte */
+void geo_sig(char *o, double x, int ns)
+{
+  if (x == 0 || isnan(x)) { strcpy(o, isnan(x) ? "NaN" : "0"); return; }
+  char d[24], r[32]; int P = geo_shortest(d, fabs(x)), n = (int)strlen(d), k;
+  for (k = 0; k < ns; k++) r[k] = k < n ? d[k] : '0';
+  if (ns < n && d[ns] >= '5') {                      /* retenue */
+    int i = ns - 1; while (i >= 0 && r[i] == '9') r[i--] = '0';
+    if (i < 0) { memmove(r + 1, r, (size_t)ns); r[0] = '1'; P++; } else r[i]++;
+  }
+  r[ns] = 0; k = ns; while (k > 1 && r[k - 1] == '0') k--; r[k] = 0;
+  /* r = chiffres, virgule après P chiffres (P peut être <= 0) */
+  char *q = o; if (x < 0) *q++ = '-';
+  if (P <= 0) { *q++ = '0'; *q++ = ','; for (int i = 0; i < -P; i++) *q++ = '0'; strcpy(q, r); return; }
+  for (int i = 0; i < P; i++) { if (i && (P - i) % 3 == 0) *q++ = ' '; *q++ = i < k ? r[i] : '0'; }
+  if (k > P) { *q++ = ','; for (int i = P; i < k; i++) *q++ = r[i]; }
+  *q = 0;
+}
+/* +x.toPrecision(ns) du HTML : arrondi de la valeur exacte, égalité vers le haut */
+double geo_prec(double x, int ns)
+{
+  if (x == 0 || !isfinite(x)) return x;
+  char d[24], t[48]; double ax = fabs(x); int P = geo_shortest(d, ax), n = (int)strlen(d);
+  if (n <= ns) return x;
+  uint64_t m = 0; for (int i = 0; i < ns; i++) m = m * 10u + (uint64_t)(d[i] - '0');
+  int up = d[ns] > '5' || (d[ns] == '5' && n > ns + 1);
+  if (d[ns] == '5' && n == ns + 1) {                 /* égalité dans l'écriture courte : on regarde la valeur exacte */
+    char s[48]; int q = u64s(s, m * 10u + 5u), e = P - ns - 1; s[q++] = 'e'; if (e < 0) { s[q++] = '-'; e = -e; } u64s(s + q, (uint64_t)e);
+    up = ax >= strtod(s, NULL);
+  }
+  if (up) m++;
+  { int q = u64s(t, m), e = P - ns; t[q++] = 'e'; if (e < 0) { t[q++] = '-'; e = -e; } u64s(t + q, (uint64_t)e); }
+  double v = strtod(t, NULL); return x < 0 ? -v : v;
+}
 void geo_fix(char *o, double x, int p)
 {
   char s[40]; if (x < 0) *o++ = '-';

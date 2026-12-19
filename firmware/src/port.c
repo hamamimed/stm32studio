@@ -22,9 +22,13 @@ static volatile uint32_t swap_t0;
 static uint8_t swap_timeouts;
 
 /* Régions MPU (appelé avant d'activer le D-cache) :
- *   0  SDRAM 0xC0000000 8 Mo   : normale, non cachée, non exécutable (framebuffers, DMA)
- *   1  SRAM  0x20000000 512 Ko : normale, non cachée (tampons DMA Ethernet / SD / SAI cohérents)
- *   2  QSPI  0x90000000 16 Mo  : normale, cache write-through, exécutable, lecture seule
+ *   0  0x60000000 512 Mo       : sans accès (banque FMC 1 non câblée)
+ *   1  0x80000000 512 Mo       : sans accès (dont la QSPI au-delà de 16 Mo)
+ *      gardes : sinon, D-cache actif (SPLIT), le Cortex-M7 peut lire par spéculation une zone externe non câblée,
+ *      ce qui fige le bus (plus rien ne tourne, même SysTick ; seul le chien de garde redémarre) — ST AN4861
+ *   2  SDRAM 0xC0000000 8 Mo   : normale, non cachée, non exécutable (framebuffers, DMA)
+ *   3  SRAM  0x20000000 512 Ko : normale, non cachée (tampons DMA Ethernet / SD / SAI cohérents)
+ *   4  QSPI  0x90000000 16 Mo  : normale, cache write-through, exécutable, lecture seule (prioritaire sur 1)
  * Le D-cache ne sert donc qu'aux flashs (interne et QSPI), où se trouvent code, polices et constantes. */
 static void region(uint8_t n, uint32_t base, uint8_t size, uint8_t tex, uint8_t c, uint8_t ap, uint8_t xn)
 {
@@ -37,12 +41,14 @@ static void region(uint8_t n, uint32_t base, uint8_t size, uint8_t tex, uint8_t 
 void port_mpu(void)
 {
   HAL_MPU_Disable();
-  region(MPU_REGION_NUMBER0, 0xC0000000u, MPU_REGION_SIZE_8MB, MPU_TEX_LEVEL1, MPU_ACCESS_NOT_CACHEABLE, MPU_REGION_FULL_ACCESS, MPU_INSTRUCTION_ACCESS_DISABLE);
-  region(MPU_REGION_NUMBER1, 0x20000000u, MPU_REGION_SIZE_512KB, MPU_TEX_LEVEL1, MPU_ACCESS_NOT_CACHEABLE, MPU_REGION_FULL_ACCESS, MPU_INSTRUCTION_ACCESS_ENABLE);
+  region(MPU_REGION_NUMBER0, 0x60000000u, MPU_REGION_SIZE_512MB, MPU_TEX_LEVEL0, MPU_ACCESS_NOT_CACHEABLE, MPU_REGION_NO_ACCESS, MPU_INSTRUCTION_ACCESS_DISABLE);
+  region(MPU_REGION_NUMBER1, 0x80000000u, MPU_REGION_SIZE_512MB, MPU_TEX_LEVEL0, MPU_ACCESS_NOT_CACHEABLE, MPU_REGION_NO_ACCESS, MPU_INSTRUCTION_ACCESS_DISABLE);
+  region(MPU_REGION_NUMBER2, 0xC0000000u, MPU_REGION_SIZE_8MB, MPU_TEX_LEVEL1, MPU_ACCESS_NOT_CACHEABLE, MPU_REGION_FULL_ACCESS, MPU_INSTRUCTION_ACCESS_DISABLE);
+  region(MPU_REGION_NUMBER3, 0x20000000u, MPU_REGION_SIZE_512KB, MPU_TEX_LEVEL1, MPU_ACCESS_NOT_CACHEABLE, MPU_REGION_FULL_ACCESS, MPU_INSTRUCTION_ACCESS_ENABLE);
 #if FW_SPLIT
-  region(MPU_REGION_NUMBER2, 0x90000000u, MPU_REGION_SIZE_16MB, MPU_TEX_LEVEL0, MPU_ACCESS_CACHEABLE, MPU_REGION_PRIV_RO_URO, MPU_INSTRUCTION_ACCESS_ENABLE);
+  region(MPU_REGION_NUMBER4, 0x90000000u, MPU_REGION_SIZE_16MB, MPU_TEX_LEVEL0, MPU_ACCESS_CACHEABLE, MPU_REGION_PRIV_RO_URO, MPU_INSTRUCTION_ACCESS_ENABLE);
 #else
-  region(MPU_REGION_NUMBER2, 0x90000000u, MPU_REGION_SIZE_16MB, MPU_TEX_LEVEL0, MPU_ACCESS_NOT_CACHEABLE, MPU_REGION_NO_ACCESS, MPU_INSTRUCTION_ACCESS_DISABLE);  /* jamais lue directement */
+  region(MPU_REGION_NUMBER4, 0x90000000u, MPU_REGION_SIZE_16MB, MPU_TEX_LEVEL0, MPU_ACCESS_NOT_CACHEABLE, MPU_REGION_NO_ACCESS, MPU_INSTRUCTION_ACCESS_DISABLE);  /* jamais lue directement */
 #endif
   HAL_MPU_Enable(MPU_PRIVILEGED_DEFAULT);
 }
@@ -52,7 +58,7 @@ void port_mpu(void)
 void port_mpu_qspi(int mapped)
 {
   __DMB();
-  MPU->RNR = MPU_REGION_NUMBER2;
+  MPU->RNR = MPU_REGION_NUMBER4;
   MPU->RBAR = 0x90000000u;
   MPU->RASR = mapped
     ? ((uint32_t)MPU_REGION_PRIV_RO_URO << MPU_RASR_AP_Pos) | MPU_RASR_C_Msk | ((uint32_t)MPU_REGION_SIZE_16MB << MPU_RASR_SIZE_Pos) | MPU_RASR_ENABLE_Msk

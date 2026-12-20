@@ -20,6 +20,7 @@
  *   @F...                    explorateur microSD (voir sdfs.c)
  *   @F4 <ligne>              ligne brute vers le coprocesseur STM32F4DISCOVERY (CN13), réponses « @I F4 : … »
  *   @F4PCM [fichier.wav]     joue un WAV 16 bits (mono/stéréo, 8 à 48 kHz) sur le casque de la F4 ; sans fichier : arrêt
+ *   @F4AUDIO [1|0]           son du lecteur (MP3, radio, vidéo) sur le casque de la F4 (1) ou de la F746 (0)
  * Carte -> PC :
  *   @I ...  info   @OK ...  @ERR ...  @W ... avertissement
  *   @D id.k=v id.k=v ...     valeurs des sorties (debug live)
@@ -56,7 +57,7 @@
   X(MP3_PLAY,3,2) X(VIDEO_PLAY,2,2) \
   X(OBD,0,2) X(ODOMETER,1,2) X(GOTO_APP,1,0) \
   X(F4_LED,1,0) X(F4_BTN,0,1) X(F4_DOUT,1,0) X(F4_DIN,0,1) X(F4_ADC,0,1) X(F4_PWM,1,0) X(F4_SERVO,1,0) \
-  X(F4_ACCEL,0,3) X(F4_MIC,0,1) X(F4_TONE,2,0) X(F4_CALC,3,2)
+  X(F4_ACCEL,0,3) X(F4_MIC,0,1) X(F4_TONE,2,0) X(F4_CALC,3,2) X(F4_AUDIO,1,1)
 #define X_ENUM(n,i,o) T_##n,
 #define X_NAME(n,i,o) #n,
 #define X_IN(n,i,o)   i,
@@ -668,6 +669,9 @@ static void step(uint32_t now)
         if (a != 0 && !b->p) f4_tone(c != 0 ? c : b->n[0], b->n[1], b->n[2]);
         b->p = (a != 0); break;
       case T_F4_CALC: f4_calc((int)b->cv, a, c, in_v(b, 2), o); break;
+      case T_F4_AUDIO:                           /* front montant : son du lecteur F746 <-> F4 (réglage gardé d'une appli à l'autre) */
+        if (a != 0 && !b->p) f4_audio_set(!f4_audio_want());
+        b->p = (a != 0); o[0] = (float)f4_audio_want(); break;
       case T_DOUT: gpio_wr((int)b->n[0], (int)b->n[1], (a != 0) ^ (b->n[2] != 0)); break;
       case T_HMI_LABEL:
         if ((w = wid(b->n[0], W_LABEL)) && a != b->last) {
@@ -907,6 +911,11 @@ static void command(char *l)
     return;
   }
   if (!strncmp(l, "@F4PCM", 6)) { f4_pcm_file(l + 6); return; }               /* @F4PCM fichier.wav : son vers la F4 */
+  if (!strncmp(l, "@F4AUDIO", 8)) {                                             /* @F4AUDIO 1|0 : son du lecteur vers la F4 */
+    const char *v = l + 8; while (*v == ' ') v++;
+    if (*v) f4_audio_set(*v == '1' || *v == 'F' || *v == 'f'); else f4_audio_set(f4_audio_want());
+    return;
+  }
   if (!strncmp(l, "@F4", 3) && (l[3] == ' ' || !l[3])) { f4_console(l + 3); return; }   /* ligne brute vers la F4DISCOVERY */
   if (l[1] == 'F') { sdfs_command(l); return; }
   if (!ui_ok && (!strncmp(l, "@P", 2) || !strncmp(l, "@S", 2) || !strncmp(l, "@R", 2) || !strncmp(l, "@E", 2) ||
@@ -934,7 +943,8 @@ static void command(char *l)
     for (uint32_t i = 0; i < prog_len; i++) { char c[2] = {prog[i], 0}; if (c[0] == '\n') uart_puts("\r\n"); else uart_puts(c); }
     uart_puts("@I fin du programme\r\n");
   }
-  else if (!strncmp(l, "@S", 2)) {
+  else if (!strncmp(l, "@STOP", 5)) { if (media_playing(0)) media_stop(); else say("@OK rien a arreter", NULL); }
+  else if (!strncmp(l, "@S", 2)) {                         /* après @STOP, qui commence aussi par @S */
     char *e; int id = (int)strtol(l + 2, &e, 10); float v = strtof(e, NULL);
     int s = find_slot(id);
     if (s >= 0 && B[s].type == T_CONST) { B[s].n[0] = v; say_n("@OK S ", id, NULL); } else say_n("@ERR pas de constante #", id, NULL);
@@ -951,7 +961,6 @@ static void command(char *l)
   else if (!strncmp(l, "@LOAD ", 6)) { strncpy(load_path, l + 6, sizeof load_path - 1); load_path[sizeof load_path - 1] = 0; }
   else if (!strncmp(l, "@MP3 ", 5)) media_play_mp3(l + 5, 0);
   else if (!strncmp(l, "@VID ", 5)) media_play_video(l + 5, 0);
-  else if (!strncmp(l, "@STOP", 5)) { if (media_playing(0)) media_stop(); else say("@OK rien a arreter", NULL); }
   else if (!strncmp(l, "@IP", 3)) {             /* @IP a.b.c.d [masque] [passerelle] : adresse fixe */
     uint32_t v[3] = {0, 0x00FFFFFFu, 0}; char *s = l + 3;
     for (int k = 0; k < 3; k++) {

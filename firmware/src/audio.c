@@ -34,7 +34,7 @@ static int32_t cap_acc, cap_n;
 #define strb ((int16_t *)0xC0150000u)                 /* 64 Ko en SDRAM */
 static volatile uint32_t st_h, st_t;                  /* compteurs de trames (écriture / lecture) */
 static volatile uint32_t st_played, st_under;
-static volatile uint8_t st_on, st_pause;
+static volatile uint8_t st_on, st_pause, st_ext;
 static volatile float st_vol = 0.7f;
 static uint32_t rs_phase, rs_step;                    /* rééchantillonnage : position 16.16 */
 static int16_t rs_prev[2];
@@ -94,6 +94,26 @@ uint32_t audio_stream_free(void) { return STRN - 1u - (st_h - st_t); }      /* e
 uint32_t audio_stream_buffered(void) { return st_h - st_t; }
 uint32_t audio_stream_played(void) { return st_played; }
 uint32_t audio_underruns(void) { return st_under; }
+int audio_stream_active(void) { return st_on; }
+void audio_stream_route(int ext) { st_ext = (uint8_t)(ext != 0); }
+int audio_stream_route_rate(void) { return AUD_FS > 32000.0f ? (int)AUD_FS / 2 : (int)AUD_FS; }
+/* flux vers la F4 : mono (G + D) / 2, volume du lecteur, décimation par 2 avec le filtre [1 2 1] / 4 (48 -> 24 kHz) */
+static int32_t pl_prev;
+static int32_t st_mono(uint32_t i) { uint32_t k = i % STRN; return ((int32_t)strb[2 * k] + strb[2 * k + 1]) / 2; }
+uint32_t audio_stream_pull(int16_t *d, uint32_t max)
+{
+  if (!st_on || st_pause || !st_ext) return 0;
+  uint32_t D = AUD_FS > 32000.0f ? 2u : 1u, n = 0;
+  while (n < max && st_h - st_t >= D) {
+    int32_t y;
+    if (D == 2u) { int32_t x0 = st_mono(st_t), x1 = st_mono(st_t + 1u); y = (pl_prev + 2 * x0 + x1) / 4; pl_prev = x1; }
+    else y = st_mono(st_t);
+    float v = (float)y * st_vol;
+    d[n++] = (int16_t)(v > 32767.0f ? 32767.0f : v < -32768.0f ? -32768.0f : v);
+    st_t += D; st_played += D;
+  }
+  return n;
+}
 
 /* ajoute n trames source (mono ou stéréo) ; renvoie le nombre de trames source consommées */
 uint32_t audio_stream_write(const int16_t *src, uint32_t n, int ch)
@@ -218,8 +238,8 @@ static void synth(int16_t *p, uint32_t frames)
     }
     sl = sr = s;
 #ifdef STUDIO_FW
-    if (st_on && st_pause) {
-      /* en pause : rien ne sort, l'horloge s'arrête */
+    if (st_on && (st_pause || st_ext)) {
+      /* en pause : rien ne sort, l'horloge s'arrête ; flux vers la F4 : f4link le lit et fait avancer l'horloge */
     } else if (st_on && st_t != st_h) {              /* flux MP3 / vidéo */
       uint32_t t = st_t % STRN;
       sl += (float)strb[2 * t] * st_vol;

@@ -22,6 +22,11 @@ uint32_t audio_stream_played(void);
 uint32_t audio_underruns(void);          /* manques du flux (le son a sauté) */
 void     audio_stream_pause(int p);                      /* trames jouées depuis begin */
 uint32_t audio_stream_write(const int16_t *src, uint32_t n, int ch);   /* renvoie les trames source prises */
+/* sortie du flux vers le coprocesseur F4DISCOVERY (f4link.c) au lieu de la prise casque CN10 */
+int      audio_stream_active(void);                      /* un flux est ouvert (lecteur MP3, radio, vidéo, WAV) */
+void     audio_stream_route(int ext);                    /* 1 : l'interruption ne lit plus le flux, f4link le lit */
+int      audio_stream_route_rate(void);                  /* fréquence du flux mono envoyé (24000, ou 16000 en repli) */
+uint32_t audio_stream_pull(int16_t *dst, uint32_t max);  /* échantillons mono pris dans le flux (volume appliqué) */
 /* enregistrement 8 kHz mono 16 bits (dictaphone) */
 void     audio_rec(int on);
 uint32_t audio_rec_read(int16_t *dst, uint32_t max);

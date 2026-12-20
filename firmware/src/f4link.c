@@ -6,6 +6,7 @@
  * F4 absente : les blocs donnent 0 et la console reçoit « @W F4 absente » (au plus toutes les 30 s). */
 #include "main.h"
 #include "ff.h"
+#include "audio.h"
 #include <string.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -53,22 +54,24 @@ static int pin_of(const char *s, int *pi, int *ni)
   *pi = s[1] - 'A'; *ni = atoi(s + 2); return 1;
 }
 
-/* ---------- flux PCM d'un fichier WAV vers la sortie casque de la F4 ---------- */
+/* ---------- flux PCM vers la sortie casque de la F4 : fichier WAV (W.on = 1) ou son du lecteur MP3 (W.on = 2) ---------- */
 static struct { int on, stereo, ended; uint32_t left, rate, inflight; int32_t credit; uint32_t t_end, sent, t_ask;
-                uint16_t q[64]; uint8_t qh, qt; } W;   /* q : tailles des blocs envoyés dont la F4 n'a pas encore répondu */
+                uint16_t q[64]; uint8_t qh, qt; uint32_t t_open; } W;   /* q : tailles des blocs envoyés dont la F4 n'a pas encore répondu */
 /* tampon de lecture (2 Ko) et fichier en SDRAM, dans la zone libre 0xC0786000..0xC0787FFF (avant l'appli geo) */
 #define WBUF ((uint8_t *)0xC0786000u)
 #define WF   ((FIL *)0xC0786800u)
 _Static_assert(sizeof(FIL) <= 0x1800, "FIL depasse la zone SDRAM de f4link");
+static void pcm_open(uint32_t rate);
 static void wav_stop(const char *why)
 {
-  if (W.on) { f_close(WF); W.on = 0; send("!PCM 0"); if (why) { uart_puts("@I F4 PCM : "); uart_puts(why); uart_puts("\r\n"); } }
+  if (W.on == 1) { f_close(WF); W.on = 0; send("!PCM 0"); if (why) { uart_puts("@I F4 PCM : "); uart_puts(why); uart_puts("\r\n"); } }
 }
 void f4_pcm_file(const char *path)
 {
   while (*path == ' ') path++;
-  if (W.on) wav_stop("arrete");
+  if (W.on == 1) wav_stop("arrete");
   if (!*path) return;
+  if (W.on == 2) { W.on = 0; send("!PCM 0"); audio_stream_route(0); }      /* le WAV passe avant le son du lecteur */
   if (!f4_present()) { uart_puts("@W F4 absente : pas de flux PCM\r\n"); return; }
   char fn[100]; strncpy(fn, path, sizeof fn - 1); fn[sizeof fn - 1] = 0; fs_from_utf8(fn);
   if (!fs_ready(fn) || f_open(WF, fn, FA_READ) != FR_OK) { uart_puts("@ERR F4 PCM : fichier introuvable\r\n"); return; }
@@ -87,23 +90,73 @@ void f4_pcm_file(const char *path)
   if (fmt != 1 || bits != 16 || ch < 1 || ch > 2 || rate < 8000 || rate > 48000) {
     f_close(WF); uart_puts("@ERR F4 PCM : WAV 16 bits mono ou stereo, 8000 a 48000 Hz seulement\r\n"); return;
   }
-  W.on = 1; W.ended = 0; W.stereo = ch == 2; W.rate = rate; W.inflight = 0; W.credit = -1; W.sent = 0; W.qh = W.qt = 0; W.t_ask = HAL_GetTick();
-  char t[24]; snprintf(t, sizeof t, "!PCM %lu", (unsigned long)rate); send(t);
-  snprintf(t, sizeof t, "%lu Hz", (unsigned long)rate);
+  W.on = 1; W.ended = 0; W.stereo = ch == 2; W.rate = rate; W.sent = 0; pcm_open(rate);
+  char t[24]; snprintf(t, sizeof t, "%lu Hz", (unsigned long)rate);
   uart_puts("@OK F4 PCM : lecture de "); uart_puts(path); uart_puts(", "); uart_puts(t); uart_puts(W.stereo ? " stereo -> mono\r\n" : " mono\r\n");
 }
+/* peut-on envoyer un bloc ? sinon, quand rien n'est en route, redemande la place libre de la F4 (!PCMD 0) ;
+ * sans réponse depuis 0,5 s (réponse perdue), on repart de zéro */
+static int pcm_can(uint32_t now, int32_t credit)
+{
+  if (W.qh != W.qt && now - W.t_ask > 500u) { W.qt = W.qh; W.inflight = 0; }
+  if ((uint8_t)(W.qh - W.qt) >= 60u || usbser_tx_free() < 1100) return 0;
+  if (credit < 256) {
+    if (W.credit >= 0 && W.qh == W.qt && now - W.t_ask >= 20u) { send("!PCMD 0"); W.q[W.qh++ & 63u] = 0; W.t_ask = now; }
+    return 0;
+  }
+  return 1;
+}
+static void pcm_open(uint32_t rate)
+{
+  char t[24]; W.credit = -1; W.inflight = 0; W.qh = W.qt = 0; W.t_ask = W.t_open = HAL_GetTick();
+  snprintf(t, sizeof t, "!PCM %lu", (unsigned long)rate); send(t);
+}
+
+/* son du lecteur (MP3, radio, vidéo, WAV du lecteur) vers la F4 : mono 24 kHz, réserve de la F4 limitée à ~1/3 s */
+#define R_FILL 16000                                      /* octets gardés d'avance dans la F4 (32766 au plus) */
+static uint8_t r_want;
+static void route_stop(void) { if (W.on == 2) { W.on = 0; send("!PCM 0"); } audio_stream_route(0); }
+static void route_poll(uint32_t now)
+{
+  if (W.on == 1) return;                                  /* un WAV (@F4PCM) passe avant */
+  if (!r_want || !f4_present()) { route_stop(); return; }   /* sinon : prise casque de la F746 */
+  int act = audio_stream_active();
+  if (W.on == 0) {
+    if (!act) return;
+    W.on = 2; W.ended = 0; W.sent = 0; W.rate = (uint32_t)audio_stream_route_rate();
+    pcm_open(W.rate); audio_stream_route(1); return;
+  }
+  if (!act) {                                             /* fin du morceau : la F4 vide sa réserve, puis on ferme */
+    if (!W.ended) { W.ended = 1; W.t_end = now + 600u; } else if ((int32_t)(now - W.t_end) >= 0) route_stop();
+    return;
+  }
+  W.ended = 0;
+  static int16_t rb[512]; static char hdr[16];
+  for (int blocks = 0; blocks < 4; blocks++) {
+    int32_t eff = W.credit - (32766 - R_FILL);
+    if (!pcm_can(now, eff)) return;
+    uint32_t n = audio_stream_pull(rb, eff >= 1024 ? 512u : (uint32_t)eff / 2u);
+    if (!n) return;
+    int hn = snprintf(hdr, sizeof hdr, "!PCMD %lu\n", (unsigned long)(2u * n));
+    usbser_write(hdr, hn); usbser_write((const char *)rb, (int)(2u * n));
+    W.credit -= (int32_t)(2u * n); W.inflight += 2u * n; W.sent += 2u * n; W.q[W.qh++ & 63u] = (uint16_t)(2u * n); W.t_ask = now;
+  }
+}
+void f4_audio_set(int on)
+{
+  r_want = (uint8_t)(on != 0);
+  uart_puts(r_want ? "@OK son du lecteur -> F4 (casque de la F4 si elle est branchee)\r\n" : "@OK son du lecteur -> F746 (prise casque CN10)\r\n");
+}
+int f4_audio_want(void) { return r_want; }
+
 static void wav_poll(uint32_t now)
 {
-  if (!W.on) return;
+  if (W.on != 1) return;
   if (!usbser_is_f4()) { f_close(WF); W.on = 0; return; }
   if (W.ended) { if ((int32_t)(now - W.t_end) >= 0) wav_stop("fin du fichier"); return; }
   uint8_t *in = WBUF; static char hdr[16];
   for (int blocks = 0; blocks < 4; blocks++) {
-    if ((uint8_t)(W.qh - W.qt) >= 60u || usbser_tx_free() < 1100) return;
-    if (W.credit < 256) {                                   /* réserve de la F4 pleine : on redemande sa place libre */
-      if (W.qh == W.qt && now - W.t_ask >= 20u) { send("!PCMD 0"); W.q[W.qh++ & 63u] = 0; W.t_ask = now; }
-      return;
-    }
+    if (!pcm_can(now, W.credit)) return;
     if (!W.left) {                                         /* fin : on laisse la F4 vider sa réserve */
       W.ended = 1; W.t_end = now + (uint32_t)((32768 - W.credit) / 2) * 1000u / W.rate + 300u; return;
     }
@@ -147,6 +200,10 @@ static void line(const char *l)
     char *e; k = (int)strtol(l + 6, &e, 10);
     if (k >= 0 && k < nio && io[k].kind == K_CALC) { io[k].pending = 0; io[k].val = strtof(e, NULL); io[k].known = strncmp(e, " nan", 4) != 0; }
   }
+  else if (W.on && (!strncmp(l, "$PCM 0 ", 7) || !strncmp(l, "$OK STOP", 8))) {
+    /* flux coupé côté F4 (!STOP, !PCM 0 tapés à la main, F4 redémarrée) : on le rouvre, sinon la F4 jetterait les données */
+    if (HAL_GetTick() - W.t_open > 300u) pcm_open(W.rate);
+  }
   else if (!strncmp(l, "$PCM ", 5) && W.on) { W.credit = (int32_t)strtoul(strchr(l + 5, ' ') ? strchr(l + 5, ' ') : "0", NULL, 10); }
   else if (!strncmp(l, "$PCMD ", 6) && W.on) {               /* réponse au plus ancien bloc envoyé : place libre de la F4 */
     uint32_t fr = strtoul(l + 6, NULL, 10);
@@ -172,6 +229,7 @@ static void setup(void)
   }
   if (acc_per) { snprintf(t, sizeof t, "!ACC %u", acc_per); send(t); }
   if (mic_per) { snprintf(t, sizeof t, "!MIC %u", mic_per); send(t); }
+  if (W.on) pcm_open(W.rate);                                 /* !STOP a coupé le flux PCM : on le rouvre */
   led_known = 0;
 }
 
@@ -181,6 +239,7 @@ void f4_poll(void)
   if (rdy && !was) { present = 0; cl = 0; t_hello = now - 800u; }
   if (!rdy && was && present) { present = 0; uart_puts("@W F4 : debranchee\r\n"); }
   was = rdy;
+  if ((!rdy || !present) && W.on == 2) { W.on = 0; audio_stream_route(0); }   /* F4 partie : le son revient sur la F746 */
   if (!rdy) return;
   if (!present && now - t_hello > 1000u) { t_hello = now; send("!HELLO"); }       /* jusqu'à la réponse */
   int c;
@@ -191,6 +250,7 @@ void f4_poll(void)
   if (!present) return;
   if (need_setup) { need_setup = 0; setup(); }
   wav_poll(now);
+  route_poll(now);
   if (usbser_tx_free() < 600) return;                        /* le flux PCM passe d'abord */
   /* LED commandées par des blocs : seulement celles qui changent */
   uint8_t diff = (uint8_t)((led_want ^ led_sent) | (uint8_t)~led_known) & led_used;
@@ -304,6 +364,8 @@ void f4_report(void)
   uart_puts(t);
   snprintf(t, sizeof t, "@I F4 : blocs %d, acc %s %s %s mg (%u ms), micro %d dB (%u ms)%s\r\n", nio,
            fnum(a, acc[0]), fnum(b, acc[1]), fnum(c, acc[2]), acc_per, (int)mic, mic_per, W.on ? ", flux PCM en cours" : "");
+  uart_puts(t);
+  snprintf(t, sizeof t, "@I F4 : son du lecteur vers %s\r\n", r_want ? (W.on == 2 ? "la F4 (en cours)" : "la F4") : "la F746");
   uart_puts(t);
   if (W.on) {
     snprintf(t, sizeof t, "@I F4 PCM : envoye %lu, reste %lu, credit %ld, en route %lu, place USB %d%s\r\n", (unsigned long)W.sent, (unsigned long)W.left,

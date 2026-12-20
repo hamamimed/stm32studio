@@ -101,16 +101,23 @@ PD0 à PD3, PD6 à PD11, PE2, PE4 à PE15.
   de la F746). La F4 peut aussi recevoir un 5 V régulé sur sa broche **5V** quand CN1 n'est pas branché (UM1472 § 7.4).
 * Ne pas tirer plus de 100 mA des broches 5V/3V de la F4. Servos : alimentation séparée, masses reliées.
 
-## Côté F746 (firmware 4.10, n° 72)
+## Côté F746 (firmware 4.10, n° 73)
 
 * `@USB` : état de CN13 et lignes `@I F4 : presente (…), bouton, LED, lignes recues, erreurs` et
   `@I F4 : blocs n, acc x y z mg (période), micro dB (période)` (+ `@I F4 PCM : …` pendant un flux).
 * `@F4 <ligne>` : envoie une ligne brute (ex. `@F4 !LED 1 1`) ; les réponses s'affichent pendant 1,5 s (`@I F4 : $…`).
 * `@F4PCM fichier.wav` : joue un WAV PCM 16 bits (mono, ou stéréo mélangé en mono, 8 à 48 kHz) de la carte microSD
   (`0:`) ou de la flash (`1:`) sur le casque de la F4 ; `@F4PCM` seul : arrêt.
+* `@F4AUDIO 1` / `@F4AUDIO 0` : le son du lecteur (MP3, radio, son des vidéos et WAV du lecteur) sort sur le casque de
+  la F4 / de la F746. Mono 24 kHz (le mélange G + D, filtré puis décimé par 2), avec le volume du lecteur ; la F4 garde
+  environ 1/3 s d'avance, donc le son arrive avec ce retard (gênant seulement pour les vidéos). Le réglage reste d'une
+  appli à l'autre (pas après un redémarrage). Si la F4 est absente ou débranchée, le son revient tout seul sur la F746 ;
+  un `@F4PCM` passe avant. Les bips et sons des blocs de la F746 restent sur la F746.
+  Si le flux est coupé côté F4 (`!STOP`, `!PCM 0`), la F746 le rouvre.
 * Blocs (catégorie F4DISCOVERY du studio) : `F4_LED`, `F4_BTN`, `F4_DOUT`, `F4_DIN`, `F4_ADC`, `F4_PWM`, `F4_SERVO`,
   `F4_ACCEL` (sorties x y z), `F4_MIC`, `F4_TONE` (front montant de GO ; Hz en entrée, ou le réglage si l'entrée vaut 0),
-  `F4_CALC` (sorties y et OK ; recalcul quand x, a ou b changent).
+  `F4_CALC` (sorties y et OK ; recalcul quand x, a ou b changent), `F4_AUDIO` (front montant : son du lecteur F746 ↔ F4 ;
+  sortie 1 = vers la F4).
   Au chargement d'un programme, la F746 envoie `!STOP` puis les abonnements (`!DIN`, `!ADC`, `!ACC`, `!MIC`) ; ensuite
   elle n'envoie `!LED`, `!DOUT`, `!PWM`, `!SERVO` que si la valeur change (50 envois par seconde au plus par bloc).
   Si la F4 est rebranchée, tout est renvoyé.

@@ -4,7 +4,7 @@ Studio de programmation par blocs (logique + écran tactile + audio) pour la car
 **STM32F746G-DISCO**, et son firmware interpréteur.
 
 ```
-studio/stm32studio-pc_v34.html   éditeur (Chrome ou Edge sur PC)
+studio/stm32studio-pc_v35.html   éditeur (Chrome ou Edge sur PC)
 firmware/                       firmware C HAL + LVGL v9 (compilé par GitHub Actions)
 ```
 
@@ -37,7 +37,7 @@ capture audio — sans câble USB. (Web Serial n'est pas disponible sur une page
 
 **Par USB** :
 
-1. Ouvrir `studio/stm32studio-pc_v34.html` dans Chrome ou Edge.
+1. Ouvrir `studio/stm32studio-pc_v35.html` dans Chrome ou Edge.
 2. Dessiner le schéma (onglet Logique) et l'écran (onglet Écran 480×272). ▶ Simuler pour tester sur le PC.
 3. 🔌 **Connecter USB** → choisir « STLink Virtual COM Port ».
 4. ⬆ **Téléverser** : le programme est envoyé, enregistré en flash et lancé tout de suite.
@@ -236,8 +236,10 @@ protocole, broches libres et conseils d'alimentation dans [`f4disco/PROTOCOLE.md
 * Entrées/sorties : sorties et entrées TOR, ADC 12 bits, PWM, servos sur les broches libres de la F4.
 * Capteurs : accéléromètre (LIS3DSH ou LIS302DL, détecté), niveau du micro MP45DT02, bouton bleu, 4 LED.
 * Calcul : formules du studio (`expr.c`) et formules de géométrie/physique (`geo_blk.c`), mêmes fichiers que la F746.
-* Audio : bips sur le casque de la F4 (CS43L22) et lecture d'un WAV de la F746 (`@F4PCM 0:/son.wav`, 16 bits, 8 à 48 kHz).
+* Audio : bips sur le casque de la F4 (CS43L22), lecture d'un WAV de la F746 (`@F4PCM 0:/son.wav`, 16 bits, 8 à 48 kHz)
+  et son du lecteur MP3/radio/vidéo de la F746 sur le casque de la F4 (`@F4AUDIO 1`, bloc **Son du lecteur → F4**,
+  bouton « MP3 > F4 » de l'appli exemple ; mono 24 kHz, environ 1/3 s de retard).
 * Studio : catégorie **F4DISCOVERY** (LED, bouton, sortie/entrée TOR, ADC, PWM, servo, accéléromètre, micro, bip, formule)
   et appli exemple **Coprocesseur F4DISCOVERY** (menu Exemples et menu des applis).
-* Console : `@F4 <ligne>` (commande brute), `@F4PCM fichier`, état dans `@USB`. F4 absente : blocs à 0, `@W F4 absente`.
+* Console : `@F4 <ligne>` (commande brute), `@F4PCM fichier`, `@F4AUDIO 1|0`, état dans `@USB`. F4 absente : blocs à 0, `@W F4 absente`.
 * Alimenter la F4 par sa prise ST-Link **CN1** (son CN5 ne l'alimente pas).

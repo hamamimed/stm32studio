@@ -533,6 +533,7 @@ D('F4_BTN',{cat:'F4DISCOVERY',label:'Bouton bleu de la F4',outs:['Q'],simIn:'boo
 const F4FREE='PA1 PA2 PA3 PA8 PA15 PB0 PB1 PB4 PB5 PB7 PB8 PB11 PB12 PB13 PB14 PB15 PC1 PC2 PC4 PC5 PC6 PC8 PC9 PC11 PC13 PD0 PD1 PD2 PD3 PD6 PD7 PD8 PD9 PD10 PD11 PE2 PE4 PE5 PE6 PE7 PE8 PE9 PE10 PE11 PE12 PE13 PE14 PE15'.split(' ');
 const F4ADC='PA1 PA2 PA3 PB0 PB1 PC1 PC2 PC4 PC5'.split(' ');
 const F4PWM='PA1 PA2 PA3 PA15 PB0 PB1 PB4 PB5 PB7 PB8 PB14 PB15 PC6 PC8 PC9 PE5 PE6 PE9 PE11 PE13 PE14'.split(' ');
+let simF4Audio=false;
 const F4NOTE='Firmware STM32 Studio seulement (coprocesseur F4DISCOVERY sur CN13)';
 const f4pin=(o,d)=>({k:'pin',l:'Broche de la F4',t:'sel',o,d});
 D('F4_DOUT',{cat:'F4DISCOVERY',label:'Sortie TOR de la F4',ins:['IN'],props:[f4pin(F4FREE,'PD0')],sub:p=>p.pin,
@@ -555,6 +556,10 @@ D('F4_TONE',{cat:'F4DISCOVERY',label:'Bip sur le casque de la F4',ins:['GO','Hz'
   sub:p=>p.freq+' Hz · '+p.dur+' ms · CS43L22',
   sim:(i,s,p,c,b)=>{const x=on(i[0]);if(x&&!s.p){s.a=1;s.t=c.now;s.f=i[1]||+p.freq}s.p=x;if(s.a&&c.now-s.t>=+p.dur)s.a=0;simVoice(b.id,s.f||+p.freq,+p.vol,!!s.a);s.st=s.a?'♪ bip F4':'';return[]},
   c:()=>`/* ${F4NOTE} */`});
+D('F4_AUDIO',{cat:'F4DISCOVERY',label:'Son du lecteur → F4',ins:['BASC'],outs:['F4'],
+  sub:()=>'MP3, radio, vidéo : casque F746 ↔ F4 (front montant)',
+  sim:(i,s,p,c,b)=>{const x=on(i[0]);if(x&&!s.p)simF4Audio=!simF4Audio;s.p=x;s.st=simF4Audio?'🎧 casque de la F4':'🎧 casque de la F746';return[simF4Audio?1:0]},
+  c:(I,O)=>`${O[0]} = 0; /* ${F4NOTE} */`});
 D('F4_CALC',{cat:'F4DISCOVERY',label:'Formule calculée par la F4',ins:['x','a','b'],outs:['y','OK'],props:[{k:'expr',l:'Formule (variables x, a, b)',t:'text',d:'sqrt(x^2+a^2)'}],
   sub:p=>p.expr+' · sur la F4', sim:(i,s,p)=>{const y=exprEval(exprC(p.expr),i[0],i[1],i[2]);return isFinite(y)?[y,1]:[0,0]},
   c:(I,O)=>`${O[0]} = 0; ${O[1]} = 0; /* ${F4NOTE} */`});
@@ -1859,6 +1864,7 @@ function exampleF4(){
     {id:'bmic',type:'bar',x:40,y:180,w:296,h:18,color:'#ab47bc',min:40,max:110,value:40},
     {id:'ledb',type:'led',x:350,y:62,w:24,h:24,color:'#2196f3'},{id:'lbtn',type:'label',x:380,y:64,w:96,h:22,text:'bouton bleu',color:M,font:14},
     {id:'bip',type:'button',x:350,y:104,w:124,h:40,text:'Bip',color:'#ef6c00',font:20},
+    {id:'mp3f4',type:'button',x:350,y:150,w:96,h:40,text:'MP3 > F4',color:'#8e24aa',font:14},{id:'ledmp3',type:'led',x:452,y:158,w:22,h:22,color:'#ce93d8'},
     {id:'l0',type:'switch',x:20,y:224,w:60,h:30,color:'#43a047'},{id:'l1',type:'switch',x:130,y:224,w:60,h:30,color:'#fb8c00'},
     {id:'l2',type:'switch',x:240,y:224,w:60,h:30,color:'#e53935'},{id:'l3',type:'switch',x:350,y:224,w:60,h:30,color:'#1e88e5'},
     {id:'tl',type:'label',x:20,y:204,w:440,h:18,text:'LED de la F4 : verte, orange, rouge, bleue',color:M,font:12}];
@@ -1868,6 +1874,7 @@ function exampleF4(){
   const mic=a('F4_MIC',20,380,{per:100}),bm=a('HMI_BAR',260,380,{w:'bmic'}),lm=a('HMI_LABEL',480,380,{w:'lmic',pre:'Micro : ',suf:' dB',dec:'0'});w(mic,0,bm,0);w(mic,0,lm,0);
   const btn=a('F4_BTN',20,500),led=a('HMI_LED',260,500,{w:'ledb'});w(btn,0,led,0);
   const bip=a('HMI_BTN',20,600,{w:'bip'}),tone=a('F4_TONE',260,600,{freq:880,dur:150,vol:60});w(bip,0,tone,0);
+  const bm3=a('HMI_BTN',480,600,{w:'mp3f4'}),au=a('F4_AUDIO',700,600),lm3=a('HMI_LED',920,600,{w:'ledmp3'});w(bm3,0,au,0);w(au,0,lm3,0);
   [0,1,2,3].forEach(k=>{const s=a('HMI_SWITCH',20,720+k*90,{w:'l'+k}),l=a('F4_LED',260,720+k*90,{led:String(k)});w(s,0,l,0)});
 }
 function addHome(){

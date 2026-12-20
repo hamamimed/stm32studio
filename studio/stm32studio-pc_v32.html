@@ -125,7 +125,7 @@ button.on{background:var(--acc);color:#000;border-color:var(--acc)}
   <button id="bSave">Enregistrer</button>
   <button id="bEsp" title="Programmer l'ESP32 (coprocesseur) ou l'ESP8266 (pont OBD) : par la carte (branché sur CN13) ou directement (branché sur ce PC)">📡 ESP</button>
   <button id="bApps" title="Installer toutes les applications (menu, voiture, géométrie et ses 10 onglets, chrono, conso, trajets, MP3, radio, vidéo, photos, dictaphone, horloge, calculatrice, oscilloscope, dessin, jeux…) dans la flash de la carte, avec un menu pour passer de l'une à l'autre">📲 Applis carte</button>
-  <select id="bEx" title="Projets exemples"><option value="">📚 Exemples…</option><option value="calc">Calculatrice scientifique + courbes</option><option value="oscillo">Oscilloscope du micro</option><option value="media">Lecteur multimédia (MP3 + vidéo)</option><option value="car">Tableau de bord voiture (OBD-II, Renault Symbol)</option><option value="menu">Menu des applications</option><option value="mp3app">Appli Lecteur MP3</option><option value="videoapp">Appli Lecteur vidéo</option><option value="demo">Démo marche / arrêt</option><option value="app:chrono">Appli : Chrono 0-100 / 100-0</option><option value="app:conso">Appli : Consommation et coût</option><option value="app:trajets">Appli : Journal de trajets</option><option value="app:photos">Appli : Visionneuse photos</option><option value="app:dicta">Appli : Dictaphone</option><option value="app:radio">Appli : Radio Internet</option><option value="app:horloge">Appli : Horloge, chrono, minuteur</option><option value="app:dessin">Appli : Dessin tactile</option><option value="app:snake">Appli : Snake</option><option value="app:morpion">Appli : Morpion</option><option value="app:briques">Appli : Casse-briques</option></select>
+  <select id="bEx" title="Projets exemples"><option value="">📚 Exemples…</option><option value="calc">Calculatrice scientifique + courbes</option><option value="oscillo">Oscilloscope du micro</option><option value="media">Lecteur multimédia (MP3 + vidéo)</option><option value="car">Tableau de bord voiture (OBD-II, Renault Symbol)</option><option value="menu">Menu des applications</option><option value="mp3app">Appli Lecteur MP3</option><option value="videoapp">Appli Lecteur vidéo</option><option value="demo">Démo marche / arrêt</option><option value="chute">Appli : Chute libre (bloc Formules)</option><option value="app:chrono">Appli : Chrono 0-100 / 100-0</option><option value="app:conso">Appli : Consommation et coût</option><option value="app:trajets">Appli : Journal de trajets</option><option value="app:photos">Appli : Visionneuse photos</option><option value="app:dicta">Appli : Dictaphone</option><option value="app:radio">Appli : Radio Internet</option><option value="app:horloge">Appli : Horloge, chrono, minuteur</option><option value="app:dessin">Appli : Dessin tactile</option><option value="app:snake">Appli : Snake</option><option value="app:morpion">Appli : Morpion</option><option value="app:briques">Appli : Casse-briques</option></select>
   <input type="file" id="fOpen" accept=".json" hidden>
   <span class="sep"></span>
   <button id="bSim" title="Simulation sur le PC">▶ Simuler</button>
@@ -734,7 +734,8 @@ function renderScreenState(){
     if(w.type==='label'){d.style.color=w.color;d.style.fontSize=(w.font||14)+'px';d.textContent=s.text}
     else if(w.type==='button'){d.style.background=w.color;d.style.fontSize=(w.font||14)+'px';d.textContent=w.text;d.classList.toggle('prs',!!s.pressed)}
     else if(w.type==='slider'||w.type==='bar'){const pc=Math.max(0,Math.min(1,(s.value-w.min)/((w.max-w.min)||1)))*100;
-      d.innerHTML=`<div class="trk" style="height:${w.type==='bar'?100:40}%"><div class="fill" style="width:${pc}%;background:${w.color}"></div></div>`+(w.type==='slider'?`<div class="knob" style="left:${pc}%;--k:${w.h}px"></div>`:'')}
+      d.innerHTML=w.type==='bar'&&w.h>w.w?`<div class="trk" style="height:100%;position:relative"><div class="fill" style="position:absolute;left:0;bottom:0;width:100%;height:${pc}%;background:${w.color}"></div></div>`   /* barre verticale (comme LVGL quand h > l) */
+        :`<div class="trk" style="height:${w.type==='bar'?100:40}%"><div class="fill" style="width:${pc}%;background:${w.color}"></div></div>`+(w.type==='slider'?`<div class="knob" style="left:${pc}%;--k:${w.h}px"></div>`:'')}
     else if(w.type==='switch'){d.innerHTML=`<div class="sw" style="background:${s.checked?w.color:'#555'}"><i style="left:${s.checked?'calc(100% - '+(w.h-3)+'px)':'3px'}"></i></div>`}
     else if(w.type==='rect'||w.type==='circle'){const c=(simOn&&s.color)||w.color;Object.assign(d.style,{background:c,borderRadius:w.type==='circle'?'50%':(w.radius|0)+'px',border:(w.border|0)+'px solid '+(w.bcolor||'#fff'),boxSizing:'border-box'});d.innerHTML=''}
     else if(w.type==='line'){const c=(simOn&&s.color)||w.color,t=Math.max(1,w.thick|0);Object.assign(d.style,{width:Math.max(w.w,1)+'px',height:Math.max(w.h,1)+'px',overflow:'visible'});
@@ -1762,6 +1763,43 @@ function exampleMedia(){
   const tl=a('HMI_LABEL',480,40,{w:'temps',pre:'Temps : ',suf:' s',dec:'0'}),vl=a('HMI_LABEL',480,340,{w:'txtVol',pre:'Vol ',dec:'0'}),ld=a('HMI_LED',480,140,{w:'led'});
   w(mp,1,tl,0);w(sl,0,vl,0);w(mp,0,ld,0);
 }
+/* Appli « Chute libre » : le bloc Formules Chute libre donne le temps de chute et la vitesse d'arrivée ;
+ * un chronomètre en blocs (TON : temps réel écoulé depuis Lâcher) fait tomber l'objet : h(t) = h − g t² / 2, v(t) = g t */
+function exampleChute(){
+  newProject();P.screen.bg='#0e1116';
+  const O='#ff9800',T='#ffffff',M='#a9b2c0';
+  P.widgets=[{id:'titre',type:'label',x:10,y:4,w:300,h:26,text:'Chute libre',color:O,font:20},
+    {id:'sol',type:'rect',x:8,y:262,w:60,h:6,color:'#6d4c41',radius:2},
+    {id:'chute',type:'bar',x:22,y:36,w:32,h:224,color:O,min:0,max:100,value:0},
+    {id:'courbe',type:'chart',x:76,y:36,w:190,h:150,color:O,min:0,max:100,value:100},
+    {id:'lt',type:'label',x:76,y:194,w:190,h:22,text:'t = 0,00 s',color:T,font:14},
+    {id:'ly',type:'label',x:76,y:218,w:190,h:22,text:'hauteur = 20,0 m',color:T,font:14},
+    {id:'lv',type:'label',x:76,y:242,w:190,h:22,text:'v = 0,0 m/s',color:T,font:14},
+    {id:'lh',type:'label',x:280,y:36,w:190,h:22,text:'h = 20 m',color:T,font:14},
+    {id:'sH',type:'slider',x:290,y:62,w:170,h:16,color:O,min:1,max:100,value:20},
+    {id:'lg',type:'label',x:280,y:86,w:190,h:22,text:'g = 9,81 m/s2',color:T,font:14},
+    {id:'sG',type:'slider',x:290,y:112,w:170,h:16,color:O,min:100,max:2500,value:981},
+    {id:'go',type:'button',x:280,y:140,w:190,h:40,text:'Lacher',color:'#ef6c00',font:20},
+    {id:'ltf',type:'label',x:280,y:192,w:190,h:22,text:'chute : 2,02 s',color:M,font:14},
+    {id:'lvf',type:'label',x:280,y:216,w:190,h:22,text:'arrivee : 19,81 m/s',color:M,font:14},
+    {id:'ledSol',type:'led',x:282,y:244,w:20,h:20,color:'#00e676'},
+    {id:'txtSol',type:'label',x:308,y:242,w:160,h:22,text:'au sol',color:M,font:14}];
+  const a=(t,x,y,p)=>addBlock(t,x,y,p),w=(b,o,c,i)=>P.wires.push({f:b.id,o,t:c.id,i});
+  const sH=a('HMI_SLIDER',20,40,{w:'sH'}),sG=a('HMI_SLIDER',20,130,{w:'sG'}),c100=a('CONST',20,220,{v:100}),g=a('DIV',220,130);
+  w(sG,0,g,0);w(c100,0,g,1);
+  const ch=a('GEO_CHUTE',440,60);w(sH,0,ch,0);w(g,0,ch,1);
+  const lh=a('HMI_LABEL',220,20,{w:'lh',pre:'h = ',suf:' m',dec:'0'}),lg=a('HMI_LABEL',440,200,{w:'lg',pre:'g = ',suf:' m/s2',dec:'2'});w(sH,0,lh,0);w(g,0,lg,0);
+  const ltf=a('HMI_LABEL',660,20,{w:'ltf',pre:'chute : ',suf:' s',dec:'2'}),lvf=a('HMI_LABEL',660,110,{w:'lvf',pre:'arrivee : ',suf:' m/s',dec:'2'});w(ch,0,ltf,0);w(ch,1,lvf,0);
+  /* chronomètre : l'appui sur Lâcher remet le TON à zéro, il compte les ms dès qu'on relâche ; le temps s'arrête au sol */
+  const go=a('HMI_BTN',20,320,{w:'go'}),rel=a('NOT',220,320),ton=a('TON',440,320,{pt:60000}),ms=a('CONST',440,420,{v:0.001}),t=a('MUL',880,320);
+  w(go,0,rel,0);w(rel,0,ton,0);w(ton,1,t,0);w(ms,0,t,1);
+  const sol=a('GE',880,440),tt=a('SEL',1100,320),vol=a('NOT',1100,560);w(t,0,sol,0);w(ch,0,sol,1);w(sol,0,tt,0);w(t,0,tt,1);w(ch,0,tt,2);w(sol,0,vol,0);
+  const y=a('FORMULA',1320,320,{expr:'a-b*x*x/2'}),v=a('MUL',1320,460);w(tt,0,y,0);w(sH,0,y,1);w(g,0,y,2);w(g,0,v,0);w(tt,0,v,1);
+  const r=a('DIV',1540,320),pc=a('MUL',1760,320);w(y,0,r,0);w(sH,0,r,1);w(r,0,pc,0);w(c100,0,pc,1);
+  const bar=a('HMI_BAR',1980,280,{w:'chute'}),cr=a('CHART_ADD',1980,380,{w:'courbe',per:40});w(pc,0,bar,0);w(pc,0,cr,0);w(vol,0,cr,1);
+  const lt=a('HMI_LABEL',1540,460,{w:'lt',pre:'t = ',suf:' s',dec:'2'}),ly=a('HMI_LABEL',1540,560,{w:'ly',pre:'hauteur = ',suf:' m',dec:'1'}),lv=a('HMI_LABEL',1540,660,{w:'lv',pre:'v = ',suf:' m/s',dec:'1'}),led=a('HMI_LED',1100,460,{w:'ledSol'});
+  w(tt,0,lt,0);w(y,0,ly,0);w(v,0,lv,0);w(sol,0,led,0);
+}
 function addHome(){
   P.widgets.push({id:'menu',type:'button',x:414,y:2,w:62,h:28,text:'Menu',color:'#455a64',font:14});
   const b=addBlock('HMI_BTN',20,600,{w:'menu'}),g=addBlock('GOTO_APP',240,600,{file:'1:/apps/menu.stp'});
@@ -1774,7 +1812,7 @@ function exampleMenu(){
     ['dessin','Dessin','#d81b60'],['snake','Snake','#43a047'],['morpion','Morpion','#3949ab'],['briques','Briques','#ef6c00'],['esp32','ESP32','#00838f'],['demo','Demo','#546e7a']];
   /* groupe Géométrie : l'appli complète et ses 10 onglets, chacun une appli à part */
   const geo=[['geo','Geo (tout)','#558b2f'],['cercle','Cercle','#7cb342'],['triangle','Triangle','#7cb342'],['trigo','Trigo','#7cb342'],['theoremes','Theoreme','#7cb342'],['courbes','Courbes','#7cb342'],
-    ['integrale','Integrale','#7cb342'],['piston','Piston','#7cb342'],['elec','Electricite','#7cb342'],['forces','Forces','#7cb342'],['probas','Probas','#7cb342']];
+    ['integrale','Integrale','#7cb342'],['piston','Piston','#7cb342'],['elec','Electricite','#7cb342'],['forces','Forces','#7cb342'],['probas','Probas','#7cb342'],['chute','Chute','#ef6c00']];
   P.widgets=[{id:'titre',type:'label',x:10,y:6,w:400,h:26,text:'STM32 Studio - applications',color:'#ffffff',font:20},
     {id:'g_geo',type:'rect',x:1,y:176,w:478,h:96,color:'#1b2a12',radius:6,border:1,bcolor:'#7cb342'}];
   const at=(i,y0)=>({x:4+(i%6)*79,y:y0+Math.floor(i/6)*47,w:76,h:44});
@@ -1831,7 +1869,7 @@ function exampleBuiltin(k){
   P.widgets=[{id:'titre',type:'label',x:8,y:4,w:380,h:26,text:a[1].normalize('NFD').replace(/[\u0300-\u036f]/g,''),color:'#ffffff',font:20},
     {id:'appli',type:'app',x:0,y:32,w:480,h:240,color:{chrono:'#29b6f6',conso:'#26a69a',trajets:'#ffa726',photos:'#42a5f5',dicta:'#ef5350',radio:'#ab47bc',horloge:'#29b6f6',dessin:'#ec407a',snake:'#66bb6a',morpion:'#5c6bc0',briques:'#ffa726'}[k]||'#29b6f6',font:14,value:2,text:k==='conso'?'conso cyl=1.4 prix=2.525':k}];
 }
-const APPS=[['menu','Menu',exampleMenu],['calc','Calculatrice',exampleCalc],['mp3','Lecteur MP3',exampleMp3App],['video','Lecteur vidéo',exampleVideoApp],['oscillo','Oscilloscope',exampleOscillo],['voiture','Tableau de bord voiture',exampleCar],['demo','Démo',demo],...BAPPS.map(a=>[a[0],a[1],()=>exampleBuiltin(a[0])])];
+const APPS=[['menu','Menu',exampleMenu],['chute','Chute libre',exampleChute],['calc','Calculatrice',exampleCalc],['mp3','Lecteur MP3',exampleMp3App],['video','Lecteur vidéo',exampleVideoApp],['oscillo','Oscilloscope',exampleOscillo],['voiture','Tableau de bord voiture',exampleCar],['demo','Démo',demo],...BAPPS.map(a=>[a[0],a[1],()=>exampleBuiltin(a[0])])];
 async function installApps(){
   if(!writer&&!netBase()){toast('Connecte d\'abord la carte (🔌 USB ou réseau)');return}
   if(!confirm('Installer les '+APPS.length+' applications dans la flash de la carte (1:/apps) ?\n\n'+APPS.map(a=>a[1]).join(', ')+'.\nChaque application a un bouton « Menu » en haut à droite.\nLes applis voiture utilisent le pont ESP8266 (à changer dans l\'appli si besoin).'))return;
@@ -1852,7 +1890,7 @@ async function installApps(){
 }
 $('bEx').onchange=e=>{const v=e.target.value;e.target.value='';if(!v)return;
   if(P.blocks.length&&!window.confirm('Remplacer le projet courant par cet exemple ?'))return;
-  if(simOn)toggleSim();if(v.startsWith('app:')){exampleBuiltin(v.slice(4));sel=null;view={x:20,y:20,s:1};init();toast('Appli chargée : envoie-la sur la carte');return}({calc:exampleCalc,oscillo:exampleOscillo,media:exampleMedia,demo:demo,menu:exampleMenu,mp3app:exampleMp3App,videoapp:exampleVideoApp,car:exampleCar})[v]();sel=null;view={x:20,y:20,s:1};init();
+  if(simOn)toggleSim();if(v.startsWith('app:')){exampleBuiltin(v.slice(4));sel=null;view={x:20,y:20,s:1};init();toast('Appli chargée : envoie-la sur la carte');return}({calc:exampleCalc,oscillo:exampleOscillo,media:exampleMedia,demo:demo,menu:exampleMenu,mp3app:exampleMp3App,videoapp:exampleVideoApp,car:exampleCar,chute:exampleChute})[v]();sel=null;view={x:20,y:20,s:1};init();
   toast(v==='calc'?'Exemple chargé : tape une formule, = calcule, Tracer dessine la courbe (▶ Simuler pour essayer)':'Exemple chargé');
   if(v==='calc')showTab('vScreen')};
 

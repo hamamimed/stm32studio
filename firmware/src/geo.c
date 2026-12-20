@@ -96,7 +96,7 @@ static int nrows, list_tab = -1, list_n;
 /* ---------------------------------------------------------------- Courbes et Intégrale : expressions lues
  * zone de calcul de geo_sym (256 Ko de SDRAM) : en bas les courbes et l'intégrale lues, au-dessus les calculs */
 #define ARENA (256 * 1024)
-/* G et l'arène vivent à des adresses fixes en SDRAM (libre de 0xC0786000 à la fin ; 0xC0786000..0xC0787FFF : flux WAV vers la F4, f4link.c), et non dans le tas LVGL :
+/* G et l'arène vivent à des adresses fixes en SDRAM (libre de 0xC0786000 à la fin ; 0xC0786000..0xC0787FFF : flux WAV et écran de la F4 vers la F4, f4link.c), et non dans le tas LVGL :
  * une écriture tardive dans une zone de geo ne peut plus abîmer un objet LVGL. */
 #define GEO_G  ((struct gw *)0xC0788000u)            /* 96 Ko au plus */
 #define GEO_ZA ((void *)0xC07A0000u)                 /* ARENA : 256 Ko, jusqu'à 0xC07E0000 */

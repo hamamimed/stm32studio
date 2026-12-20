@@ -40,6 +40,9 @@ int main(void)
   clock_168();
   board_init();
   audio_init();
+#ifdef BOARD_F429
+  lcd_init();
+#endif
   /* petit salut : les 4 LED s'allument tour à tour */
   for (int k = 0; k < 4; k++) { led_set(k, 1); HAL_Delay(80); led_set(k, 0); }
   USBD_Init(&hUsb, &FS_Desc, DEVICE_FS);
@@ -50,7 +53,12 @@ int main(void)
   for (;;) {
     uint32_t now = HAL_GetTick();
     proto_poll();
-    if (now != last) { last = now; btn_poll(now); io_poll_ms(now); io_adc_poll(now); acc_poll(now); }
+    if (now != last) {
+      last = now; btn_poll(now); io_poll_ms(now); io_adc_poll(now); acc_poll(now);
+#ifdef BOARD_F429
+      lcd_touch_poll(now);
+#endif
+    }
     mic_poll(now);
     cdc_poll();
   }

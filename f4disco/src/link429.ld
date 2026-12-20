@@ -1,8 +1,6 @@
 /* link429.ld — STM32F429ZI : 2 Mo de flash, 192 Ko de RAM (+ 64 Ko CCM) */
 ENTRY(Reset_Handler)
-/* Pile sous 0x20020000 : si l'option BFB2 est mise (démarrage par le chargeur de ST, cas de certaines F429I-DISCO),
- * le chargeur ne lance le programme que si son pointeur de pile est dans les 128 premiers Ko de RAM. */
-_estack = 0x2001FFF0;
+_estack = ORIGIN(RAM) + LENGTH(RAM);       /* (option BFB2 à 0 : voir README) */
 _Min_Heap_Size = 0x400;
 _Min_Stack_Size = 0x1000;
 MEMORY

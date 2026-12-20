@@ -243,3 +243,6 @@ protocole, broches libres et conseils d'alimentation dans [`f4disco/PROTOCOLE.md
   et appli exemple **Coprocesseur F4DISCOVERY** (menu Exemples et menu des applis).
 * Console : `@F4 <ligne>` (commande brute), `@F4PCM fichier`, `@F4AUDIO 1|0`, état dans `@USB`. F4 absente : blocs à 0, `@W F4 absente`.
 * Alimenter la F4 par sa prise ST-Link **CN1** (son CN5 ne l'alimente pas).
+* **32F429IDISCOVERY avec écran** à la place de la F4DISCOVERY (`f429disco_fw_v2.bin`, prise **CN6** sur CN13, F746 n° 77,
+  studio v36) : écran 2,4 pouces piloté par la F746 (catégorie **F4 écran (F429)** : texte, barre, bouton tactile, toucher)
+  et appli exemple **Écran de la F429**. Pas d'accéléromètre, de micro ni de son sur cette carte : voir f4disco/PROTOCOLE.md.

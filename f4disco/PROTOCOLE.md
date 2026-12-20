@@ -1,4 +1,4 @@
-# Protocole F746 ↔ F4DISCO (version 3, firmware F4 n° 4)
+# Protocole F746 ↔ F4DISCO (version 3, firmware F4 n° 4 ; version 4 sur la 32F429IDISCOVERY, firmware F429 n° 2)
 
 La STM32F4DISCOVERY (STM32F407VG, carte MB997) est un appareil USB CDC (port COM virtuel ST, **0483:5740**)
 branché par sa prise micro-USB **CN5** sur la prise **CN13** de la 32F746GDISCOVERY.
@@ -124,3 +124,42 @@ PD0 à PD3, PD6 à PD11, PE2, PE4 à PE15.
   elle n'envoie `!LED`, `!DOUT`, `!PWM`, `!SERVO` que si la valeur change (50 envois par seconde au plus par bloc).
   Si la F4 est rebranchée, tout est renvoyé.
 * F4 absente : les blocs donnent 0 et la console reçoit `@W F4 absente …` (au plus toutes les 30 s), sans plantage.
+
+## Version 4 : 32F429IDISCOVERY avec écran (firmware `f429disco_fw_v2.bin`, F746 n° 77)
+
+Même liaison (prise micro-USB **CN6** de la F429 sur **CN13**), mêmes commandes que la version 3, plus l'écran.
+`$HELLO F4DISCO v4 fw=2 carte=F429 acc=aucun audio=aucun ecran=240x320,tactile`
+
+* Absents sur la F429 : accéléromètre, micro, son (`$ERR … absent sur la F429`). LED : `0` verte PG13, `2` rouge PG14.
+* Broches libres : PA5 PB4 PB7 PC3 PC8 PC11 PC12 PC13 PD2 PD4 PD5 PD7 PE2..PE6 PF6 PG2 PG3 PG9 (ports A à G) ;
+  ADC : PA5 PC3 ; PWM : PA5 PB4 PB7 PC8 PE5 PE6.
+
+### Écran `!LCD` (ILI9341 240 × 320, image en RAM interne envoyée par le LTDC)
+
+Les commandes de dessin **ne répondent rien** (sauf `$ERR`) : la F746 peut en envoyer beaucoup.
+Couleurs : `rrggbb`, `#rrggbb` ou `noir blanc rouge vert bleu jaune orange gris cyan violet` ; `-` = fond transparent.
+
+| Commande | Effet |
+|---|---|
+| `!LCD` | `$LCD 240x320,tactile largeur hauteur` |
+| `!LCD ROT r` | orientation 0 portrait (CN6 en bas), 1 paysage, 2, 3 retournés → `$LCD ROT r l h` |
+| `!LCD CLR [couleur]` | efface tout l'écran |
+| `!LCD TXT x y taille couleur fond texte…` | texte UTF-8 jusqu'à la fin de la ligne ; taille 1 à 5 (5×8, 7×12, 11×16, 14×20, 17×24 pixels) ; accents retirés |
+| `!LCD RECT x y l h couleur` | rectangle plein |
+| `!LCD CADRE x y l h couleur` | contour |
+| `!LCD LINE x0 y0 x1 y1 couleur` | segment |
+| `!LCD BAR x y l h pourcent couleur [fond]` | jauge horizontale (verticale si h > l) |
+
+### Toucher (STMPE811)
+
+Événements sans demande : `$TOUCH x y` quand le doigt se pose ou bouge de plus de 2 pixels (toutes les 20 ms au plus),
+`$TOUCH -1 -1` quand il se lève. Coordonnées dans l'orientation choisie par `!LCD ROT`.
+
+### Côté F746 (n° 77) et studio (v36)
+
+* Blocs de la catégorie **F4 écran (F429)** : **Écran de la F429** (orientation, fond ; front montant sur EFF = effacer et
+  redessiner), **Texte** (`{}` remplacé par la valeur de IN), **Barre** (min, max), **Bouton tactile** (sortie 1 tant que
+  le doigt est dedans), **Toucher** (doigt, x, y). 24 blocs d'écran au plus.
+* La F746 efface l'écran de la F4 et redessine tout au chargement d'un programme et quand la F4 se rebranche ;
+  ensuite seulement ce qui change, 10 fois par seconde au plus par bloc.
+* Appli exemple **Écran de la F429** (menu Exemples, bouton « F429 » du menu des applis).

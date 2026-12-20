@@ -19,6 +19,17 @@ static int btn;
 static uint8_t led_want, led_used, led_known, led_sent;    /* masques des 4 LED (bit n = LED n) */
 static float acc[3], mic; static uint16_t acc_per, mic_per;
 
+/* écran de la F4 (32F429IDISCOVERY, protocole v4) : blocs F4_LCD… ; dessin redemandé (dirty) après chaque !LCD CLR */
+enum { L_TXT, L_BAR, L_BTN };
+#define NLCD 24
+typedef struct {
+  uint8_t kind, dirty, len, down; int16_t x, y, w, h; uint8_t sz, dec;
+  float val, sent, lo, hi; uint32_t t; const char *txt; char fg[12], bg[12];
+} lcd_t;
+#define lc ((lcd_t *)0xC0787000u)                         /* en SDRAM (1,5 Ko, zone libre 0xC0787000..0xC0787FFF) */
+static int nlcd, lcd_used, lcd_rot, lcd_clear; static char lcd_bg[12] = "000000";
+static int t_down, t_x, t_y;                              /* $TOUCH : doigt posé, position (coordonnées de l'écran F4) */
+
 /* entrées / sorties des blocs : une case par broche (ou par bloc de calcul) */
 enum { K_DOUT, K_DIN, K_ADC, K_PWM, K_SERVO, K_CALC };
 #define NIO 32
@@ -201,9 +212,13 @@ static void line(const char *l)
     present = 1; strncpy(hello, l + 7, sizeof hello - 1); hello[sizeof hello - 1] = 0;
     { const char *v = strstr(hello, "F4DISCO v"); proto = v ? atoi(v + 9) : 1; }
     no_audio = strstr(hello, "audio=aucun") != NULL;
-    if (first) { uart_puts("@I F4 : presente ("); uart_puts(hello); uart_puts(")\r\n"); need_setup = 1; }
+    if (first) {
+      btn = 0; memset(acc, 0, sizeof acc); mic = 0; led_sent = 0; led_known = 0; t_down = 0;   /* rien de l'ancienne carte */
+      uart_puts("@I F4 : presente ("); uart_puts(hello); uart_puts(")\r\n"); need_setup = 1;
+    }
   }
   else if (!strncmp(l, "$BTN ", 5)) btn = atoi(l + 5) != 0;
+  else if (!strncmp(l, "$TOUCH ", 7)) { char *e; t_x = (int)strtol(l + 7, &e, 10); t_y = (int)strtol(e, NULL, 10); t_down = t_x >= 0; }
   else if (!strncmp(l, "$ACC ", 5)) { char *e; acc[0] = strtof(l + 5, &e); acc[1] = strtof(e, &e); acc[2] = strtof(e, NULL); }
   else if (!strncmp(l, "$MIC ", 5)) mic = strtof(l + 5, NULL);
   else if ((!strncmp(l, "$DIN ", 5) || !strncmp(l, "$ADC ", 5)) && pin_of(l + 5, &pi, &ni)) {
@@ -249,7 +264,103 @@ static void setup(void)
   if (mic_per) { snprintf(t, sizeof t, "!MIC %u", mic_per); send(t); }
   if (W.on) pcm_open(W.rate);                                 /* !STOP a coupé le flux PCM : on le rouvre */
   led_known = 0;
+  if (lcd_used) lcd_clear = 1;                                /* l'écran de la F4 est effacé puis tout est redessiné */
 }
+
+/* ---------- écran de la F4 ---------- */
+static int has_screen(void) { return strstr(hello, "ecran=") && !strstr(hello, "ecran=aucun"); }
+static int lcd_out(const char *l)                           /* une ligne entière, ou rien (on réessaie au tour suivant) */
+{
+  int n = (int)strlen(l) + 1;
+  if (usbser_tx_free() < n + 600) return 0;
+  send(l); return 1;
+}
+/* texte du bloc : « {} » est remplacé par la valeur (dec décimales) ; sans « {} », texte fixe */
+static int lcd_fmt(char *t, int n, int k)
+{
+  char v[24]; int d = lc[k].dec > 6 ? 6 : lc[k].dec; float a = lc[k].val;
+  if (a != a) strcpy(v, "--");
+  else { long m = 1; for (int i = 0; i < d; i++) m *= 10; long q = lrintf(fabsf(a) * (float)m);
+         if (d) snprintf(v, sizeof v, "%s%ld,%0*ld", a < 0 && q ? "-" : "", q / m, d, q % m); else snprintf(v, sizeof v, "%s%ld", a < 0 && q ? "-" : "", q); }
+  const char *s = lc[k].txt ? lc[k].txt : "", *p = strstr(s, "{}");
+  if (p) return snprintf(t, (size_t)n, "%.*s%s%s", (int)(p - s), s, v, p + 2);
+  return snprintf(t, (size_t)n, "%s", s);
+}
+static int lcd_chars(const char *s) { int n = 0; for (; *s; s++) if ((*s & 0xC0) != 0x80) n++; return n; }
+static const int FW[6] = { 0, 5, 7, 11, 14, 17 };          /* largeur des lettres, tailles 1..5 (polices de la F746) */
+static const int FH[6] = { 0, 8, 12, 16, 20, 24 };
+static void lcd_poll(uint32_t now)
+{
+  char t[200], u[96];
+  if (lcd_clear) {
+    snprintf(t, sizeof t, "!LCD ROT %d", lcd_rot); if (!lcd_out(t)) return;
+    snprintf(t, sizeof t, "!LCD CLR %s", lcd_bg); if (!lcd_out(t)) return;
+    lcd_clear = 0; for (int k = 0; k < nlcd; k++) { lc[k].dirty = 1; lc[k].len = 0; }
+  }
+  for (int k = 0; k < nlcd; k++) {
+    if (!lc[k].dirty && (lc[k].val == lc[k].sent || now - lc[k].t < 100u)) continue;   /* 10 mises à jour par seconde au plus */
+    switch (lc[k].kind) {
+      case L_TXT: {
+        lcd_fmt(u, sizeof u - 24, k); int n = (int)strlen(u), c = lcd_chars(u);
+        while (c < lc[k].len && n < (int)sizeof u - 1) { u[n++] = ' '; u[n] = 0; c++; }    /* efface la fin de l'ancien texte */
+        snprintf(t, sizeof t, "!LCD TXT %d %d %d %s %s %s", lc[k].x, lc[k].y, lc[k].sz, lc[k].fg, lc[k].bg[0] ? lc[k].bg : lcd_bg, u);
+        if (!lcd_out(t)) return;
+        lc[k].len = (uint8_t)(c > 255 ? 255 : c); break; }
+      case L_BAR: {
+        float r = lc[k].hi - lc[k].lo, pc = r != 0 ? (lc[k].val - lc[k].lo) * 100.f / r : 0;
+        snprintf(t, sizeof t, "!LCD BAR %d %d %d %d %d %s %s", lc[k].x, lc[k].y, lc[k].w, lc[k].h, (int)lrintf(pc < 0 ? 0 : pc > 100 ? 100 : pc), lc[k].fg, lc[k].bg[0] ? lc[k].bg : "263238");
+        if (!lcd_out(t)) return;
+        break; }
+      case L_BTN: {                                          /* bouton : plein (appuyé) ou cadre, texte centré */
+        int down = lc[k].val != 0, sz = 3; const char *s = lc[k].txt ? lc[k].txt : "";
+        while (sz > 1 && (lcd_chars(s) * FW[sz] > lc[k].w - 4 || FH[sz] > lc[k].h - 4)) sz--;
+        int tx = lc[k].x + (lc[k].w - lcd_chars(s) * FW[sz]) / 2, ty = lc[k].y + (lc[k].h - FH[sz]) / 2;
+        if (usbser_tx_free() < 3 * 120 + 600) return;
+        snprintf(t, sizeof t, "!LCD RECT %d %d %d %d %s", lc[k].x, lc[k].y, lc[k].w, lc[k].h, down ? lc[k].fg : lcd_bg); lcd_out(t);
+        snprintf(t, sizeof t, "!LCD CADRE %d %d %d %d %s", lc[k].x, lc[k].y, lc[k].w, lc[k].h, lc[k].fg); lcd_out(t);
+        snprintf(t, sizeof t, "!LCD TXT %d %d %d %s - %s", tx, ty, sz, down ? lcd_bg : lc[k].fg, s); lcd_out(t);
+        break; }
+    }
+    lc[k].dirty = 0; lc[k].sent = lc[k].val; lc[k].t = now;
+  }
+}
+/* couleur du studio (#rrggbb) -> texte pour la F4 (rrggbb) ; vide si absente */
+static void col(char *d, const char *s, const char *dflt)
+{
+  while (*s == ' ') s++;
+  if (*s == '#') s++;
+  int n = 0; while (n < 6 && ((s[n] >= '0' && s[n] <= '9') || ((s[n] | 0x20) >= 'a' && (s[n] | 0x20) <= 'f'))) n++;
+  if (n == 6) { memcpy(d, s, 6); d[6] = 0; } else strcpy(d, dflt);
+}
+/* inscription : n = x y l h (ou x y taille décimales pour le texte) ; s1 = texte (« {} » = valeur) ou « min max » (barre) ;
+ * s2 = « couleur[,fond] » ; renvoie la case (-1 : plus de place) */
+int f4_lcd_reg(int kind, const float *n, const char *s1, const char *s2)
+{
+  if (nlcd >= NLCD) { uart_puts("@W F4 : trop de blocs d'ecran F4 (24 au plus)\r\n"); return -1; }
+  int k = nlcd++; memset(&lc[k], 0, sizeof lc[k]);
+  lc[k].kind = (uint8_t)kind; lc[k].x = (int16_t)n[0]; lc[k].y = (int16_t)n[1]; lc[k].dirty = 1;
+  if (kind == L_TXT) { lc[k].sz = (uint8_t)(n[2] < 1 ? 1 : n[2] > 5 ? 5 : n[2]); lc[k].dec = (uint8_t)(n[3] < 0 ? 0 : n[3]); lc[k].txt = s1; }
+  else { lc[k].w = (int16_t)n[2]; lc[k].h = (int16_t)n[3]; }
+  if (kind == L_BAR) { char *e; lc[k].lo = strtof(s1, &e); lc[k].hi = strtof(e, NULL); if (lc[k].hi == lc[k].lo) { lc[k].lo = 0; lc[k].hi = 100; } }
+  if (kind == L_BTN) lc[k].txt = s1;
+  const char *c2 = strchr(s2, ',');
+  col(lc[k].fg, s2, kind == L_BAR ? "00c000" : kind == L_BTN ? "1e88e5" : "ffffff");
+  if (c2) col(lc[k].bg, c2 + 1, ""); 
+  lcd_used = 1; lc[k].val = kind == L_TXT ? 0 : 0;
+  if (f4_present()) lcd_clear = 1;
+  return k;
+}
+void f4_lcd_screen(int rot, const char *bg) { lcd_rot = rot & 3; col(lcd_bg, bg, "000000"); lcd_used = 1; if (f4_present()) lcd_clear = 1; }
+void f4_lcd_redraw(void) { if (lcd_used) lcd_clear = 1; }
+void f4_lcd_val(int k, float v) { if (k >= 0 && k < nlcd) lc[k].val = v; }
+/* bouton tactile : 1 tant que le doigt est dans le rectangle */
+int f4_lcd_btn(int k)
+{
+  if (k < 0 || k >= nlcd || !f4_present()) return 0;
+  int in = t_down && t_x >= lc[k].x && t_x < lc[k].x + lc[k].w && t_y >= lc[k].y && t_y < lc[k].y + lc[k].h;
+  lc[k].val = (float)in; return in;
+}
+void f4_touch(float *o) { int p = f4_present(); o[0] = p ? (float)t_down : 0; o[1] = p && t_down ? (float)t_x : 0; o[2] = p && t_down ? (float)t_y : 0; }
 
 void f4_poll(void)
 {
@@ -270,6 +381,7 @@ void f4_poll(void)
   wav_poll(now);
   route_poll(now);
   if (usbser_tx_free() < 600) return;                        /* le flux PCM passe d'abord */
+  if (lcd_used && has_screen()) lcd_poll(now);
   /* LED commandées par des blocs : seulement celles qui changent */
   uint8_t diff = (uint8_t)((led_want ^ led_sent) | (uint8_t)~led_known) & led_used;
   for (int k = 0; k < 4; k++) if (diff & (1u << k)) {
@@ -315,6 +427,7 @@ static int need(void)
 void f4_program_loaded(void)
 {
   led_used = 0; led_want = 0; t_warn = 0; nio = 0; acc_per = mic_per = 0;
+  nlcd = 0; lcd_used = 0; lcd_rot = 0; strcpy(lcd_bg, "000000"); lcd_clear = 0;
   memset(acc, 0, sizeof acc); mic = 0;
   if (f4_present()) need_setup = 1;                           /* après la lecture de tous les blocs */
 }

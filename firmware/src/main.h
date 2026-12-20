@@ -132,6 +132,9 @@ int   f4_reg(int kind, int pi, int ni, int par, const char *expr); void f4_reg_s
 void  f4_out(int k, float v); float f4_in(int k); void f4_accel(float *o); float f4_mic(void);
 void  f4_tone(float hz, float ms, float vol); void f4_calc(int k, float x, float a, float b, float *o); void f4_pcm_file(const char *path);
 void  f4_audio_set(int on); int f4_audio_want(void);           /* son du lecteur MP3/radio/vidéo vers la F4 */
+int   f4_lcd_reg(int kind, const float *n, const char *s1, const char *s2);   /* écran de la F4 (F429) : 0 texte, 1 barre, 2 bouton */
+void  f4_lcd_screen(int rot, const char *bg); void f4_lcd_redraw(void); void f4_lcd_val(int k, float v);
+int   f4_lcd_btn(int k); void f4_touch(float *o);
 int   espflash_start(const char *path); void espflash_poll(void); int espflash_busy(void); const char *usbser_chip(void); int usbser_getc(void); void usbser_write(const char *s, int n);
 /* clock.c — heure (NTP / studio) */
 typedef struct { int year, mon, day, hour, min, sec, wday; } clock_tm_t;

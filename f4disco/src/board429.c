@@ -5,9 +5,25 @@
 
 static uint8_t btn_state, btn_raw; static uint32_t btn_t;
 
-/* Étape 1 : aucune broche n'est encore proposée à !DOUT, !DIN, !ADC, !PWM, !SERVO (l'écran, la SDRAM et le
- * gyroscope occupent la plupart des broches ; la liste des broches libres viendra avec l'étape suivante). */
-int pin_free(int port_idx, int pin_idx) { (void)port_idx; (void)pin_idx; return 0; }
+/* Broches libres sur la 32F429IDISCOVERY (schéma MB1075) — les seules acceptées par !DOUT, !DIN, !ADC, !PWM, !SERVO.
+ * Occupées : écran (LTDC, SPI5, PC2, PD11..13), dalle tactile (I2C3 PA8 PC9, PA15), gyroscope (PC1, PA1, PA2),
+ * SDRAM (FMC : PB5 PB6 PC0, PD0 PD1 PD8..10 PD14 PD15, PE0 PE1 PE7..15, PF0..5 PF11..15, PG0 PG1 PG4 PG5 PG8 PG15),
+ * USB CN6 (PB12..15, PC4, PC5), ST-Link (PA9 PA10 PA13 PA14 PB3), LED PG13 PG14, bouton PA0, BOOT1 PB2, quartz. */
+static const uint16_t FREE[8] = {
+  /* A */ (1u << 5),
+  /* B */ (1u << 4) | (1u << 7),
+  /* C */ (1u << 3) | (1u << 8) | (1u << 11) | (1u << 12) | (1u << 13),
+  /* D */ (1u << 2) | (1u << 4) | (1u << 5) | (1u << 7),
+  /* E */ (1u << 2) | (1u << 3) | (1u << 4) | (1u << 5) | (1u << 6),
+  /* F */ (1u << 6),
+  /* G */ (1u << 2) | (1u << 3) | (1u << 9),
+  /* H */ 0
+};
+int pin_free(int port_idx, int pin_idx)
+{
+  if (port_idx < 0 || port_idx > 7 || pin_idx < 0 || pin_idx > 15) return 0;
+  return (FREE[port_idx] >> pin_idx) & 1u;
+}
 int pin_parse(const char *s, GPIO_TypeDef **port, uint16_t *pin, int *pi, int *ni)
 {
   static GPIO_TypeDef *const P[8] = { GPIOA, GPIOB, GPIOC, GPIOD, GPIOE, GPIOF, GPIOG, GPIOH };

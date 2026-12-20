@@ -4,7 +4,15 @@
 #include <stdlib.h>
 #include <stdio.h>
 
+#ifdef BOARD_F429
+static GPIO_TypeDef *const PORT[8] = { GPIOA, GPIOB, GPIOC, GPIOD, GPIOE, GPIOF, GPIOG, GPIOH };
+#define ADC_PINS "PA5 PC3"
+#define PWM_PINS "PA5 PB4 PB7 PC8 PE5 PE6"
+#else
 static GPIO_TypeDef *const PORT[8] = { GPIOA, GPIOB, GPIOC, GPIOD, GPIOE, 0, 0, GPIOH };
+#define ADC_PINS "PA1 PA2 PA3 PB0 PB1 PC1 PC2 PC4 PC5"
+#define PWM_PINS "PA1 PA2 PA3 PA15 PB0 PB1 PB4 PB5 PB7 PB8 PB14 PB15 PC6 PC8 PC9 PE5 PE6 PE9 PE11 PE13 PE14"
+#endif
 static const char PN[8] = "ABCDEFGH";
 enum { M_NONE, M_OUT, M_IN, M_ADC, M_PWM };
 static uint8_t mode[8][16];
@@ -74,7 +82,8 @@ void io_poll_ms(uint32_t now)
 /* ---------- ADC1 ---------- */
 static ADC_HandleTypeDef hadc;
 static const struct { int8_t pi, ni, ch; } ADCP[] = {
-  {0, 1, 1}, {0, 2, 2}, {0, 3, 3}, {1, 0, 8}, {1, 1, 9}, {2, 1, 11}, {2, 2, 12}, {2, 4, 14}, {2, 5, 15} };
+  {0, 1, 1}, {0, 2, 2}, {0, 3, 3}, {1, 0, 8}, {1, 1, 9}, {2, 1, 11}, {2, 2, 12}, {2, 4, 14}, {2, 5, 15},
+  {0, 5, 5}, {2, 3, 13} };                  /* (les broches occupées de chaque carte sont refusées avant) */
 #define NADC (int)(sizeof ADCP / sizeof ADCP[0])
 static uint16_t adc_per[NADC]; static uint32_t adc_t[NADC];
 static int adc_ok;
@@ -100,7 +109,7 @@ void io_adc(const char *p, const char *per)
 {
   int pi, ni; if (!io_pin(p, &pi, &ni)) return;
   int k = 0; while (k < NADC && !(ADCP[k].pi == pi && ADCP[k].ni == ni)) k++;
-  if (k == NADC) { replyf("$ERR P%c%d sans ADC (PA1 PA2 PA3 PB0 PB1 PC1 PC2 PC4 PC5)", PN[pi], ni); return; }
+  if (k == NADC) { replyf("$ERR P%c%d sans ADC (" ADC_PINS ")", PN[pi], ni); return; }
   if (mode[pi][ni] != M_ADC) { set_mode(pi, ni, M_ADC); cfg(pi, ni, GPIO_MODE_ANALOG, GPIO_NOPULL, 0); }
   if (per) { int ms = atoi(per); adc_per[k] = (uint16_t)(ms <= 0 ? 0 : ms < 10 ? 10 : ms > 60000 ? 60000 : ms); adc_t[k] = HAL_GetTick(); }
   replyf("$ADC P%c%d %d", PN[pi], ni, adc_read(k));
@@ -116,7 +125,7 @@ void io_stop_streams(void) { memset(adc_per, 0, sizeof adc_per); }
 
 /* ---------- PWM et servos (une fréquence par timer : les broches d'un même timer la partagent) ---------- */
 static const struct { int8_t pi, ni; TIM_TypeDef *tim; uint8_t ch, af, apb2; } PW[] = {
-  {0, 1, TIM2, 2, 1, 0}, {0, 2, TIM2, 3, 1, 0}, {0, 3, TIM2, 4, 1, 0}, {0, 15, TIM2, 1, 1, 0},
+  {0, 1, TIM2, 2, 1, 0}, {0, 2, TIM2, 3, 1, 0}, {0, 3, TIM2, 4, 1, 0}, {0, 15, TIM2, 1, 1, 0}, {0, 5, TIM2, 1, 1, 0},
   {1, 0, TIM3, 3, 2, 0}, {1, 1, TIM3, 4, 2, 0}, {1, 4, TIM3, 1, 2, 0}, {1, 5, TIM3, 2, 2, 0},
   {1, 7, TIM4, 2, 2, 0}, {1, 8, TIM4, 3, 2, 0}, {1, 14, TIM12, 1, 9, 0}, {1, 15, TIM12, 2, 9, 0},
   {2, 6, TIM8, 1, 3, 1}, {2, 8, TIM8, 3, 3, 1}, {2, 9, TIM8, 4, 3, 1},
@@ -178,7 +187,7 @@ static int pw_pin(const char *p, int *pi, int *ni)
 {
   if (!io_pin(p, pi, ni)) return -1;
   int k = pw_find(*pi, *ni);
-  if (k < 0) replyf("$ERR P%c%d sans PWM (PA1 PA2 PA3 PA15 PB0 PB1 PB4 PB5 PB7 PB8 PB14 PB15 PC6 PC8 PC9 PE5 PE6 PE9 PE11 PE13 PE14)", PN[*pi], *ni);
+  if (k < 0) replyf("$ERR P%c%d sans PWM (" PWM_PINS ")", PN[*pi], *ni);
   return k;
 }
 void io_pwm(const char *p, const char *fs, const char *ds)

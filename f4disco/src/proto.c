@@ -75,11 +75,26 @@ static void geo(char **w, int n)
 static void command(char *l)
 {
   if (!strncmp(l, "!CALC ", 6) || !strncmp(l, "!calc ", 6)) { calc(l + 6); return; }
+  if (!strncmp(l, "!LCD", 4) || !strncmp(l, "!lcd", 4)) {
+#ifdef BOARD_F429
+    lcd_cmd(l + 4);
+#else
+    reply("$ERR LCD : pas d'ecran sur cette carte");
+#endif
+    return;
+  }
   char *w[8]; int n = words(l + 1, w, 8);
   if (!n) return;
   for (char *p = w[0]; *p; p++) if (*p >= 'a' && *p <= 'z') *p = (char)(*p - 32);
   const char *c = w[0];
-  if (!strcmp(c, "HELLO")) { replyf("$HELLO F4DISCO v%d fw=%d " F4_CARTE "acc=%s audio=%s", F4_PROTO, F4_FW, acc_name(), audio_name()); return; }
+  if (!strcmp(c, "HELLO")) { 
+#ifdef BOARD_F429
+    replyf("$HELLO F4DISCO v%d fw=%d " F4_CARTE "acc=%s audio=%s ecran=%s", F4_PROTO, F4_FW, acc_name(), audio_name(), lcd_name());
+#else
+    replyf("$HELLO F4DISCO v%d fw=%d " F4_CARTE "acc=%s audio=%s", F4_PROTO, F4_FW, acc_name(), audio_name());
+#endif
+    return;
+  }
   if (!strcmp(c, "PING")) { replyf("$PONG %lu", (unsigned long)HAL_GetTick()); return; }
   if (!strcmp(c, "LED")) {
     if (n < 3) { reply("$ERR LED : !LED n 0|1|T"); return; }

@@ -215,7 +215,7 @@ button.on{background:var(--acc);color:#000;border-color:var(--acc)}
 /* ================= Carte 32F746GDISCOVERY ================= */
 const PINS={D0:['C',7],D1:['C',6],D2:['G',6],D3:['B',4],D4:['G',7],D5:['I',0],D6:['H',6],D7:['I',3],D8:['I',2],D9:['A',15],D10:['A',8],D11:['B',15],D12:['B',14],D13:['I',1],D14:['B',9],D15:['B',8]};
 const ADCS={A0:['A',0,0],A1:['F',10,8],A2:['F',9,7],A3:['F',8,6],A4:['F',7,5],A5:['F',6,4]};
-const CATS={'Entrées':'#4caf50','Écran (entrées)':'#26c6da','Logique':'#7e57c2','Temporisation':'#ff9800','Compteurs':'#ef6c00','Calcul':'#42a5f5','Sorties':'#e53935','Écran (sorties)':'#00acc1','Communication':'#8d6e63','Audio':'#ec407a','Formules et courbes':'#26a69a','Formules':'#7cb342','Médias':'#ab47bc','Voiture (OBD-II)':'#ef6c00','Programmes':'#78909c'};
+const CATS={'Entrées':'#4caf50','Écran (entrées)':'#26c6da','Logique':'#7e57c2','Temporisation':'#ff9800','Compteurs':'#ef6c00','Calcul':'#42a5f5','Sorties':'#e53935','Écran (sorties)':'#00acc1','Communication':'#8d6e63','Audio':'#ec407a','Formules et courbes':'#26a69a','Formules':'#7cb342','Médias':'#ab47bc','Voiture (OBD-II)':'#ef6c00','F4DISCOVERY':'#1e88e5','Programmes':'#78909c'};
 const WTYPES={label:'Texte',button:'Bouton',slider:'Curseur',switch:'Interrupteur',bar:'Barre',led:'LED',rect:'Rectangle',circle:'Cercle',line:'Ligne',chart:'Graphique',input:'Saisie',mp3player:'Lecteur MP3',gauge:'Jauge',log:'Journal',app:'Application'};
 /* applications intégrées au firmware (apps.c) : nom, libellé, applis voiture (OBD) */
 const BAPPS=[['chrono','Chrono 0-100 / 100-0',1],['conso','Consommation et coût',1],['trajets','Journal de trajets',1],['photos','Visionneuse photos',0],['dicta','Dictaphone',0],['radio','Radio Internet',0],['horloge','Horloge, chrono, minuteur',0],['dessin','Dessin tactile',0],['snake','Snake',0],['morpion','Morpion',0],['briques','Casse-briques',0],['esp32','Coprocesseur ESP32',0],['geo','Cercle et triangles',0],
@@ -520,6 +520,16 @@ D('ODOMETER',{cat:'Voiture (OBD-II)',label:'Compteur kilométrique',ins:['km/h']
   sub:p=>p.km0+' km',
   sim:(i,s,p,c)=>{if(s.m==null){s.m=(+p.km0||0)*1000;s.m0=s.m;s.t=c.now}const dt=c.now-s.t;s.t=c.now;s.m+=Math.max(0,i[0])*dt/3600;return[s.m/1000,(s.m-s.m0)/1000]},
   c:()=>'/* compteur kilométrique : firmware STM32 Studio seulement */'});
+/* coprocesseur STM32F4DISCOVERY branché sur CN13 (firmware f4disco, protocole f4disco/PROTOCOLE.md) */
+const F4LED=[['0','LED verte (PD12)'],['1','LED orange (PD13)'],['2','LED rouge (PD14)'],['3','LED bleue (PD15)']];
+const F4C=['#43a047','#fb8c00','#e53935','#1e88e5'];
+D('F4_LED',{cat:'F4DISCOVERY',label:'LED de la F4',ins:['IN'],props:[{k:'led',l:'LED',t:'sel',o:F4LED,d:'0'}],
+  sub:p=>(F4LED.find(o=>o[0]===p.led)||F4LED[0])[1],
+  sim:(i,s)=>{s.st=on(i[0])?'● allumée (F4 simulée)':'○ éteinte';return[]},
+  c:()=>'/* F4DISCOVERY : firmware STM32 Studio seulement */'});
+D('F4_BTN',{cat:'F4DISCOVERY',label:'Bouton bleu de la F4',outs:['Q'],simIn:'bool',sub:()=>'PA0 · double-clic pour appuyer',
+  sim:(i,s,p,c,b)=>[b.simv?1:0],
+  c:(I,O)=>`${O[0]} = 0; /* F4DISCOVERY : firmware STM32 Studio seulement */`});
 D('GOTO_APP',{cat:'Programmes',label:'Aller au programme',ins:['GO'],
   props:[{k:'file',l:'Programme à lancer (.stp)',t:'sel',o:[['1:/apps/menu.stp','Menu'],['1:/apps/calc.stp','Calculatrice'],['1:/apps/mp3.stp','Lecteur MP3'],['1:/apps/video.stp','Lecteur vidéo'],['1:/apps/oscillo.stp','Oscilloscope'],['1:/apps/voiture.stp','Tableau de bord voiture'],['1:/apps/demo.stp','Démo']],d:'1:/apps/menu.stp'}],
   sub:p=>p.file.split('/').pop(),
@@ -1374,6 +1384,7 @@ function fwParams(b,widx){const p=b.p,d=[0,0,0,0,'',''];
     case'OBD':d[0]=parseInt(p.pid,16)||0;d[1]={can:0,wifi:1,esp:2,espbt:3,espble:4}[p.link||'esp'];if(d[1]===undefined)d[1]=2;d[4]=d[1]>=3?clean(p.btname||'',63):clean(p.host||'192.168.0.10:35000',63);break;
     case'ODOMETER':d[0]=+p.km0||0;d[4]=clean(p.file,63);break;
     case'GOTO_APP':d[4]=clean(p.file,63);break;
+    case'F4_LED':d[0]=+p.led||0;break;
     case'MP3_PLAY':case'VIDEO_PLAY':d[0]=p.src?(widx[p.src]??-1):-1;d[1]=p.loop==='oui'?1:0;d[2]=p.pos?(widx[p.pos]??-1):-1;d[4]=clean(p.file,63);break;
     case'SD_LOG':d[4]=clean(/^(\/|\d:)/.test(p.file)?p.file:'/'+p.file,39);break;
     default:if(DEFS[b.type]?.gf!==undefined)d[0]=DEFS[b.type].gf;   /* blocs Formules : type GEOF, n0 = n° de formule */

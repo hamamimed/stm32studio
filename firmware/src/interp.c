@@ -18,6 +18,7 @@
  *   @TAP x y [ms] / @DRAG x0 y0 x1 y1 [ms]   toucher simulé (essais)
  *   @PROG                    affiche le programme enregistré
  *   @F...                    explorateur microSD (voir sdfs.c)
+ *   @F4 <ligne>              ligne brute vers le coprocesseur STM32F4DISCOVERY (CN13), réponses « @I F4 : … »
  * Carte -> PC :
  *   @I ...  info   @OK ...  @ERR ...  @W ... avertissement
  *   @D id.k=v id.k=v ...     valeurs des sorties (debug live)
@@ -52,7 +53,8 @@
   X(MIC,0,2) X(TONE,2,0) X(BEEP,1,0) X(HMI_COLOR,1,0) \
   X(FORMULA,3,1) X(EVAL,2,1) X(PLOT,3,1) X(CHART_ADD,2,0) X(GEOF,3,2) X(GEO_READ,1,2) \
   X(MP3_PLAY,3,2) X(VIDEO_PLAY,2,2) \
-  X(OBD,0,2) X(ODOMETER,1,2) X(GOTO_APP,1,0)
+  X(OBD,0,2) X(ODOMETER,1,2) X(GOTO_APP,1,0) \
+  X(F4_LED,1,0) X(F4_BTN,0,1)
 #define X_ENUM(n,i,o) T_##n,
 #define X_NAME(n,i,o) #n,
 #define X_IN(n,i,o)   i,
@@ -478,7 +480,7 @@ static void parse(void)
   int voices = 0;
   running = 0;
   all_voices_off();
-  nb = 0; nw = 0; nexpr = 0;
+  nb = 0; nw = 0; nexpr = 0; f4_program_loaded();
   obd_reset();
   kb_hide();
   player_reset(); player_active = 0;
@@ -644,6 +646,8 @@ static void step(uint32_t now)
       case T_LIMIT: o[0] = a < b->n[0] ? b->n[0] : a > b->n[1] ? b->n[1] : a; break;
       case T_SEL: o[0] = (a != 0) ? in_v(b, 2) : c; break;
       case T_LD1: gpio_wr(8, 1, a != 0); break;
+      case T_F4_LED: f4_led((int)b->n[0], a != 0); break;          /* coprocesseur F4DISCOVERY (f4link.c) */
+      case T_F4_BTN: o[0] = (float)f4_btn(); break;
       case T_DOUT: gpio_wr((int)b->n[0], (int)b->n[1], (a != 0) ^ (b->n[2] != 0)); break;
       case T_HMI_LABEL:
         if ((w = wid(b->n[0], W_LABEL)) && a != b->last) {
@@ -882,6 +886,7 @@ static void command(char *l)
     say("@OK FW2 installation dans un instant", NULL);
     return;
   }
+  if (!strncmp(l, "@F4", 3) && (l[3] == ' ' || !l[3])) { f4_console(l + 3); return; }   /* ligne brute vers la F4DISCOVERY */
   if (l[1] == 'F') { sdfs_command(l); return; }
   if (!ui_ok && (!strncmp(l, "@P", 2) || !strncmp(l, "@S", 2) || !strncmp(l, "@R", 2) || !strncmp(l, "@E", 2) ||
                  !strncmp(l, "@MP3", 4) || !strncmp(l, "@VID", 4) || !strncmp(l, "@STOP", 5))) {
@@ -917,7 +922,7 @@ static void command(char *l)
   else if (!strncmp(l, "@X", 2)) { running = 0; all_voices_off(); say("@OK arret", NULL); }
   else if (!strncmp(l, "@E", 2)) { flash_erase(); prog_len = 0; parse(); running = 0; say("@OK programme efface", NULL); }
   else if (!strncmp(l, "@?", 2)) { info(); net_report(); }
-  else if (!strncmp(l, "@USB", 4)) usbser_report();
+  else if (!strncmp(l, "@USB", 4)) { usbser_report(); f4_report(); }
   else if (!strncmp(l, "@ESP ", 5)) esp_send(l + 5);
   else if (!strncmp(l, "@VOL ", 5)) { media_volume((float)atof(l + 5)); say("@OK volume", NULL); }                 /* commande directe au coprocesseur ESP32 */
   else if (!strncmp(l, "@ESPFLASH ", 10)) espflash_start(l + 10);
@@ -1004,7 +1009,7 @@ void interp_poll(void)
   sdfs_poll();
   audio_capture_poll();
   if (ui_ok) { player_poll(); log_widgets(); app_poll(); }
-  espflash_poll(); esp_poll();
+  espflash_poll(); esp_poll(); f4_poll();
   obd_poll();
   if (load_path[0]) { char p[64]; strcpy(p, load_path); load_path[0] = 0; interp_load_file(p); }
   if (fw2_path[0] && now - fw2_t0 > 300u) { char p[100]; strcpy(p, fw2_path); fw2_path[0] = 0; fw2_install(p); }

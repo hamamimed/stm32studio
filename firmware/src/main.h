@@ -6,7 +6,7 @@
 #include <stdint.h>
 
 #define FW_NAME    "STM32Studio-FW"
-#define FW_VERSION "4.9"
+#define FW_VERSION "4.10"
 
 void Error_Handler(void);
 
@@ -125,6 +125,9 @@ void  uart6_init(void); int uart6_getc(void); void uart6_write(const char *s, in
 void  esp_line(const char *l); uint32_t esp_heard_ms(void); int usbser_tx_free(void); void interp_command(const char *l); void esp_send(const char *cmd); void esp_poll(void); const char *esp_mode(void);
 int   esp_gen(void); int esp_count(void); const char *esp_hist(int i); int obd_uses_uart(void);
 int   usbser_lines(int dtr, int rts);
+/* f4link.c — coprocesseur STM32F4DISCOVERY sur CN13 */
+int   usbser_is_f4(void); void f4_poll(void); int f4_present(void); void f4_console(const char *l); void f4_report(void);
+void  f4_program_loaded(void); void f4_led(int n, int on); int f4_btn(void);
 int   espflash_start(const char *path); void espflash_poll(void); int espflash_busy(void); const char *usbser_chip(void); int usbser_getc(void); void usbser_write(const char *s, int n);
 /* clock.c — heure (NTP / studio) */
 typedef struct { int year, mon, day, hour, min, sec, wday; } clock_tm_t;

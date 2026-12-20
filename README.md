@@ -4,7 +4,7 @@ Studio de programmation par blocs (logique + écran tactile + audio) pour la car
 **STM32F746G-DISCO**, et son firmware interpréteur.
 
 ```
-studio/stm32studio-pc_v32.html   éditeur (Chrome ou Edge sur PC)
+studio/stm32studio-pc_v33.html   éditeur (Chrome ou Edge sur PC)
 firmware/                       firmware C HAL + LVGL v9 (compilé par GitHub Actions)
 ```
 
@@ -37,7 +37,7 @@ capture audio — sans câble USB. (Web Serial n'est pas disponible sur une page
 
 **Par USB** :
 
-1. Ouvrir `studio/stm32studio-pc_v32.html` dans Chrome ou Edge.
+1. Ouvrir `studio/stm32studio-pc_v33.html` dans Chrome ou Edge.
 2. Dessiner le schéma (onglet Logique) et l'écran (onglet Écran 480×272). ▶ Simuler pour tester sur le PC.
 3. 🔌 **Connecter USB** → choisir « STLink Virtual COM Port ».
 4. ⬆ **Téléverser** : le programme est envoyé, enregistré en flash et lancé tout de suite.
@@ -226,3 +226,10 @@ make -j8         # build/stm32studio-fw.bin
 Prérequis : `gcc-arm-none-eabi`, `libnewlib-arm-none-eabi`, `git`, `make`.
 
 Mémoire : flash 0x08000000–0x080BFFFF pour le firmware, secteur 7 (0x080C0000) pour le programme du studio.
+
+## Coprocesseur STM32F4DISCOVERY (branche f4disco, étape 1)
+
+Une STM32F4DISCOVERY branchée par sa prise micro-USB **CN5** sur **CN13** devient un coprocesseur (à la place de l'ESP32 :
+une seule carte à la fois sur CN13). Firmware et protocole dans [`f4disco/`](f4disco/PROTOCOLE.md).
+Étape 1 : `$HELLO`, LED et bouton ; blocs **LED de la F4** et **Bouton bleu de la F4** (catégorie F4DISCOVERY du studio),
+commande `@F4 <ligne>` et état dans `@USB`. Alimenter la F4 par sa prise ST-Link **CN1** (son CN5 ne l'alimente pas).

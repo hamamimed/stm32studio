@@ -28,7 +28,7 @@ static struct {
   volatile uint16_t th, tt;
 } S;
 
-static const char *const CHIP[] = {"", "CH340", "CP2102", "CDC (CH9102)"};
+static const char *const CHIP[] = {"", "CH340", "CP2102", "CDC (CH9102)", "F4DISCOVERY"};   /* 4 : coprocesseur STM32F4DISCOVERY (f4link.c) */
 static uint8_t cdc_itf;                       /* interface de commande CDC (requêtes de ligne) */
 static uint8_t lc[7];                         /* SET_LINE_CODING : débit, 1 stop, sans parité, 8 bits */
 
@@ -48,7 +48,7 @@ static USBH_StatusTypeDef ser_init(USBH_HandleTypeDef *p)
   memset(&S, 0, sizeof S);
   uint8_t itf;
   if (p->device.CfgDesc.Itf_Desc[0].bInterfaceClass == 0x02) {          /* CDC-ACM : interface de données 0x0A */
-    S.chip = 3; cdc_itf = p->device.CfgDesc.Itf_Desc[0].bInterfaceNumber;
+    S.chip = (vid == 0x0483 && pid == 0x5740) ? 4 : 3; cdc_itf = p->device.CfgDesc.Itf_Desc[0].bInterfaceNumber;
     itf = USBH_FindInterface(p, 0x0A, 0xFF, 0xFF);
   } else {
     if (vid == 0x1A86 && (pid == 0x7523 || pid == 0x5523 || pid == 0x7522)) S.chip = 1;
@@ -79,7 +79,7 @@ static USBH_StatusTypeDef ser_deinit(USBH_HandleTypeDef *p)
 {
   if (S.in_pipe)  { USBH_ClosePipe(p, S.in_pipe);  USBH_FreePipe(p, S.in_pipe); }
   if (S.out_pipe) { USBH_ClosePipe(p, S.out_pipe); USBH_FreePipe(p, S.out_pipe); }
-  if (S.chip) uart_puts("@I USB : ESP debranche\r\n");
+  if (S.chip) uart_puts(S.chip == 4 ? "@I USB : F4DISCOVERY debranchee\r\n" : "@I USB : ESP debranche\r\n");
   S.ready = 0; S.in_pipe = S.out_pipe = 0; S.chip = 0;
   p->pActiveClassData = NULL;
   return USBH_OK;
@@ -99,7 +99,7 @@ static USBH_StatusTypeDef ser_requests(USBH_HandleTypeDef *p)
       case 3: r = vreq(p, H2D_VENDOR_DEV, 0xA4, 0x00FF, 0, NULL, 0); break;         /* DTR et RTS inactifs */
       default: goto done;
     }
-  } else if (S.chip == 3) {                              /* CDC-ACM (norme USB) */
+  } else if (S.chip >= 3) {                              /* CDC-ACM (norme USB) */
     switch (S.req) {
       case 0: lc[0] = 0x00; lc[1] = 0xC2; lc[2] = 0x01; lc[3] = 0; lc[4] = 0; lc[5] = 0; lc[6] = 8;
               r = vreq(p, 0x21, 0x20, 0, cdc_itf, lc, 7); break;                  /* SET_LINE_CODING 115200 8N1 */
@@ -122,7 +122,8 @@ static USBH_StatusTypeDef ser_requests(USBH_HandleTypeDef *p)
   return USBH_BUSY;
 done:
   S.ready = 1;
-  { char t[64]; snprintf(t, sizeof t, "@I USB : ESP branche (%s, 115200 bauds)\r\n", CHIP[S.chip]); uart_puts(t); }
+  if (S.chip == 4) uart_puts("@I USB : F4DISCOVERY branchee (coprocesseur, USB CDC)\r\n");
+  else { char t[64]; snprintf(t, sizeof t, "@I USB : ESP branche (%s, 115200 bauds)\r\n", CHIP[S.chip]); uart_puts(t); }
   return USBH_OK;
 }
 
@@ -203,7 +204,7 @@ int usbser_lines(int dtr, int rts)
   while (S.tx_busy && HAL_GetTick() - t0 < 100u) {}
   do {
     if (S.chip == 1) r = vreq(S.ph, H2D_VENDOR_DEV, 0xA4, (uint16_t)~((dtr ? 0x20u : 0u) | (rts ? 0x40u : 0u)), 0, NULL, 0);
-    else if (S.chip == 3) r = vreq(S.ph, 0x21, 0x22, (uint16_t)((dtr ? 1u : 0u) | (rts ? 2u : 0u)), cdc_itf, NULL, 0);
+    else if (S.chip >= 3) r = vreq(S.ph, 0x21, 0x22, (uint16_t)((dtr ? 1u : 0u) | (rts ? 2u : 0u)), cdc_itf, NULL, 0);
     else r = vreq(S.ph, H2D_VENDOR_ITF, 0x07, (uint16_t)(0x0300u | (dtr ? 1u : 0u) | (rts ? 2u : 0u)), 0, NULL, 0);
   } while (r == USBH_BUSY && HAL_GetTick() - t0 < 500u);
   S.tx_hold = 0;
@@ -232,7 +233,7 @@ int usbser_baud(uint32_t baud)
   lc[0] = (uint8_t)baud; lc[1] = (uint8_t)(baud >> 8); lc[2] = (uint8_t)(baud >> 16); lc[3] = (uint8_t)(baud >> 24);
   do {
     if (S.chip == 1) r = vreq(S.ph, H2D_VENDOR_DEV, 0x9A, 0x1312, ch341_div(baud), NULL, 0);
-    else if (S.chip == 3) { lc[4] = 0; lc[5] = 0; lc[6] = 8; r = vreq(S.ph, 0x21, 0x20, 0, cdc_itf, lc, 7); }
+    else if (S.chip >= 3) { lc[4] = 0; lc[5] = 0; lc[6] = 8; r = vreq(S.ph, 0x21, 0x20, 0, cdc_itf, lc, 7); }
     else r = vreq(S.ph, H2D_VENDOR_ITF, 0x1E, 0, 0, lc, 4);
   } while (r == USBH_BUSY && HAL_GetTick() - t0 < 500u);
   S.tx_hold = 0;
@@ -250,6 +251,7 @@ void usbser_report(void)
   snprintf(t + k, sizeof t - (size_t)k, "\r\n"); uart_puts(t);
 }
 const char *usbser_chip(void) { return CHIP[S.ready ? S.chip : 0]; }
+int usbser_is_f4(void) { return S.ready && S.chip == 4; }
 int usbser_getc(void)
 {
   S.t_used = HAL_GetTick();

@@ -81,7 +81,7 @@ void esp_poll(void)
   if (espflash_busy()) return;
   /* ESP branché après le démarrage du programme : on lui redonne le mode voulu ;
    * ESP muet depuis 8 s : on lui demande son état (l'ESP32 répond tout de suite par « #ETAT … ») */
-  int rdy = usbser_ready();
+  int rdy = usbser_ready() && !usbser_is_f4();             /* F4DISCOVERY sur CN13 : f4link.c s'en occupe */
   static uint32_t t_conn; static int rst_done;
   if (rdy && !was_ready) { t_ping = now - 7500u; t_heard = 0; t_conn = now; rst_done = 0; }
   was_ready = rdy;

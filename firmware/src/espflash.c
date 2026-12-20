@@ -97,7 +97,7 @@ int espflash_start(const char *path)
 {
   FILINFO fi; char fn[64];
   if (E.st != S_IDLE) { uart_puts("@ERR ESP : programmation deja en cours\r\n"); return -1; }
-  if (!usbser_ready()) { uart_puts("@ERR ESP : pas d'ESP8266 / ESP32 branche par USB sur CN13\r\n"); return -1; }
+  if (!usbser_ready() || usbser_is_f4()) { uart_puts("@ERR ESP : pas d'ESP8266 / ESP32 branche par USB sur CN13\r\n"); return -1; }
   strncpy(fn, path, sizeof fn - 1); fn[sizeof fn - 1] = 0; fs_from_utf8(fn);
   if (!fs_ready(fn) || f_stat(fn, &fi) != FR_OK || fi.fsize < 1024) { uart_puts("@ERR ESP : fichier introuvable : "); uart_puts(path); uart_puts("\r\n"); return -1; }
   if (fi.fsize > 4u * 1024u * 1024u) { uart_puts("@ERR ESP : fichier trop gros (4 Mo au plus)\r\n"); return -1; }

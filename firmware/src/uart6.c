@@ -39,7 +39,7 @@ void USART6_IRQHandler(void)
 
 int uart6_getc(void)
 {
-  int u = usbser_is_raw() ? -1 : usbser_getc(); if (u >= 0) return u;            /* ESP8266 branché par USB (CN13) */
+  int u = (usbser_is_raw() || usbser_is_f4()) ? -1 : usbser_getc(); if (u >= 0) return u;            /* ESP8266 branché par USB (CN13) */
   if (rt == rh) return -1;
   int c = rb[rt]; rt = (uint16_t)((rt + 1u) % RXN);
   return c;
@@ -47,7 +47,7 @@ int uart6_getc(void)
 
 void uart6_write(const char *s, int n)
 {
-  if (!usbser_is_raw()) usbser_write(s, n);              /* même chose vers l'USB si un ESP8266 y est branché */
+  if (!usbser_is_raw() && !usbser_is_f4()) usbser_write(s, n);              /* même chose vers l'USB si un ESP8266 y est branché */
   if (!on) return;
   for (int i = 0; i < n; i++) {
     uint32_t t0 = HAL_GetTick();

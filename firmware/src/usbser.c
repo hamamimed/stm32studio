@@ -101,7 +101,9 @@ static USBH_StatusTypeDef ser_requests(USBH_HandleTypeDef *p)
     }
   } else if (S.chip >= 3) {                              /* CDC-ACM (norme USB) */
     switch (S.req) {
-      case 0: lc[0] = 0x00; lc[1] = 0xC2; lc[2] = 0x01; lc[3] = 0; lc[4] = 0; lc[5] = 0; lc[6] = 8;
+      case 0: if (S.chip == 4) break;   /* F4DISCOVERY : USB natif, pas de débit à régler ; elle ne suit pas une phase de
+                                         * données envoyée aussitôt après la requête (elle resterait bloquée) */
+              lc[0] = 0x00; lc[1] = 0xC2; lc[2] = 0x01; lc[3] = 0; lc[4] = 0; lc[5] = 0; lc[6] = 8;
               r = vreq(p, 0x21, 0x20, 0, cdc_itf, lc, 7); break;                  /* SET_LINE_CODING 115200 8N1 */
       case 1: r = vreq(p, 0x21, 0x22, 0, cdc_itf, NULL, 0); break;              /* SET_CONTROL_LINE_STATE : DTR = RTS = 0 */
       default: goto done;

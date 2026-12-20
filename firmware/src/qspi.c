@@ -49,6 +49,10 @@ int qspi_init(void)
  * Une écriture ou un effacement le coupe le temps de l'opération : pendant ce temps, seul du code
  * en flash interne doit s'exécuter (voir fw2.c). */
 static int mapped;
+/* le décodage MP3 tourne dans l'interruption SPDIF_RX, dont le code est dans la partie QSPI (media.c) : elle est
+ * bloquée tant que la flash n'est plus lisible (écriture, effacement), sinon MemManage si un MP3 joue pendant une
+ * écriture sur le disque 1: */
+static int dec_held;
 static QSPI_HandleTypeDef *hq(void) { return chip == 1 ? &QSPIHandle : &QSPIHandleW; }
 
 int qspi_map(void)        /* (unmap est fait AVANT toute commande indirecte : port_mpu_qspi(0) d'abord) */
@@ -57,11 +61,13 @@ int qspi_map(void)        /* (unmap est fait AVANT toute commande indirecte : po
   if (mapped) return 0;
   mapped = (chip == 1 ? BSP_QSPI_EnableMemoryMappedMode() : BSPW_QSPI_EnableMemoryMappedMode()) == QSPI_OK;
   port_mpu_qspi(mapped);
+  if (mapped && dec_held) { dec_held = 0; NVIC_EnableIRQ(SPDIF_RX_IRQn); }
   return mapped ? 0 : -1;
 }
 static void unmap(void)
 {
   if (!mapped) return;
+  if (NVIC_GetEnableIRQ(SPDIF_RX_IRQn)) { NVIC_DisableIRQ(SPDIF_RX_IRQn); dec_held = 1; __DSB(); __ISB(); }
   port_mpu_qspi(0);                                      /* plus aucun accès (même spéculatif) à 0x90000000 */
   QSPI_HandleTypeDef *h = hq();
   if (HAL_QSPI_Abort(h) != HAL_OK) {                     /* secours : abandon manuel */

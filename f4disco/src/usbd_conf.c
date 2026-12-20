@@ -1,31 +1,56 @@
-/* usbd_conf.c — F4DISCO : liaison entre la bibliothèque USB Device de ST et le pilote HAL PCD (USB OTG FS)
- * PA11 = D-, PA12 = D+ (prise micro-USB CN5). Sans détection de VBUS (PA9 n'est pas utilisée). */
+/* usbd_conf.c — F4DISCO : liaison entre la bibliothèque USB Device de ST et le pilote HAL PCD
+ * F407 (MB997) : USB OTG FS, PA11 = D-, PA12 = D+ (prise micro-USB CN5).
+ * F429 (32F429IDISCOVERY) : USB OTG HS avec son PHY plein débit intégré, PB14 = D-, PB15 = D+ (prise micro-USB CN6).
+ * Sans détection de VBUS. */
 #include "usbd_core.h"
 #include "usbd_cdc.h"
 #include "stm32f4xx_hal.h"
+#ifdef BOARD_F429
+#define OTG        USB_OTG_HS
+#define OTG_IRQn   OTG_HS_IRQn
+#define OTG_GPIO   GPIOB
+#define OTG_PINS   (GPIO_PIN_14 | GPIO_PIN_15)
+#define OTG_AF     GPIO_AF12_OTG_HS_FS
+#define OTG_GPIO_CLK()  __HAL_RCC_GPIOB_CLK_ENABLE()
+#define OTG_CLK_ON()    __HAL_RCC_USB_OTG_HS_CLK_ENABLE()
+#define OTG_CLK_OFF()   __HAL_RCC_USB_OTG_HS_CLK_DISABLE()
+#else
+#define OTG        USB_OTG_FS
+#define OTG_IRQn   OTG_FS_IRQn
+#define OTG_GPIO   GPIOA
+#define OTG_PINS   (GPIO_PIN_11 | GPIO_PIN_12)
+#define OTG_AF     GPIO_AF10_OTG_FS
+#define OTG_GPIO_CLK()  __HAL_RCC_GPIOA_CLK_ENABLE()
+#define OTG_CLK_ON()    __HAL_RCC_USB_OTG_FS_CLK_ENABLE()
+#define OTG_CLK_OFF()   __HAL_RCC_USB_OTG_FS_CLK_DISABLE()
+#endif
 
 PCD_HandleTypeDef hpcd;
 
 void HAL_PCD_MspInit(PCD_HandleTypeDef *h)
 {
-  if (h->Instance != USB_OTG_FS) return;
+  if (h->Instance != OTG) return;
   GPIO_InitTypeDef g = {0};
-  __HAL_RCC_GPIOA_CLK_ENABLE();
-  g.Pin = GPIO_PIN_11 | GPIO_PIN_12; g.Mode = GPIO_MODE_AF_PP; g.Pull = GPIO_NOPULL;
-  g.Speed = GPIO_SPEED_FREQ_VERY_HIGH; g.Alternate = GPIO_AF10_OTG_FS;
-  HAL_GPIO_Init(GPIOA, &g);
-  __HAL_RCC_USB_OTG_FS_CLK_ENABLE();
-  HAL_NVIC_SetPriority(OTG_FS_IRQn, 5, 0);
-  HAL_NVIC_EnableIRQ(OTG_FS_IRQn);
+  OTG_GPIO_CLK();
+  g.Pin = OTG_PINS; g.Mode = GPIO_MODE_AF_PP; g.Pull = GPIO_NOPULL;
+  g.Speed = GPIO_SPEED_FREQ_VERY_HIGH; g.Alternate = OTG_AF;
+  HAL_GPIO_Init(OTG_GPIO, &g);
+  OTG_CLK_ON();
+  HAL_NVIC_SetPriority(OTG_IRQn, 5, 0);
+  HAL_NVIC_EnableIRQ(OTG_IRQn);
 }
 void HAL_PCD_MspDeInit(PCD_HandleTypeDef *h)
 {
-  if (h->Instance != USB_OTG_FS) return;
-  __HAL_RCC_USB_OTG_FS_CLK_DISABLE();
-  HAL_GPIO_DeInit(GPIOA, GPIO_PIN_11 | GPIO_PIN_12);
-  HAL_NVIC_DisableIRQ(OTG_FS_IRQn);
+  if (h->Instance != OTG) return;
+  OTG_CLK_OFF();
+  HAL_GPIO_DeInit(OTG_GPIO, OTG_PINS);
+  HAL_NVIC_DisableIRQ(OTG_IRQn);
 }
+#ifdef BOARD_F429
+void OTG_HS_IRQHandler(void) { HAL_PCD_IRQHandler(&hpcd); }
+#else
 void OTG_FS_IRQHandler(void) { HAL_PCD_IRQHandler(&hpcd); }
+#endif
 
 void HAL_PCD_SetupStageCallback(PCD_HandleTypeDef *h) { USBD_LL_SetupStage(h->pData, (uint8_t *)h->Setup); }
 void HAL_PCD_DataOutStageCallback(PCD_HandleTypeDef *h, uint8_t ep) { USBD_LL_DataOutStage(h->pData, ep, h->OUT_ep[ep].xfer_buff); }
@@ -46,7 +71,7 @@ static USBD_StatusTypeDef st(HAL_StatusTypeDef s)
 USBD_StatusTypeDef USBD_LL_Init(USBD_HandleTypeDef *pdev)
 {
   hpcd.pData = pdev; pdev->pData = &hpcd;
-  hpcd.Instance = USB_OTG_FS;
+  hpcd.Instance = OTG;
   hpcd.Init.dev_endpoints = 4;
   hpcd.Init.speed = PCD_SPEED_FULL;
   hpcd.Init.dma_enable = DISABLE;

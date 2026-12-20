@@ -3,12 +3,21 @@
 #define F4_H
 #include "stm32f4xx_hal.h"
 #define F4_PROTO 3                           /* version du protocole (dans $HELLO) */
+#ifdef BOARD_F429
+#define F4_FW    1                           /* version du firmware (fichier f429disco_fw_v1.bin) */
+#define F4_CARTE "carte=F429 "               /* $HELLO : 32F429IDISCOVERY (la F746 l'affiche) */
+#define F4_LEDS  "0 vert PG13, 2 rouge PG14"
+#else
 #define F4_FW    4                           /* version du firmware (fichier f4disco_fw_v4.bin) */
+#define F4_CARTE ""
+#define F4_LEDS  "0 a 3"
+#endif
 
 /* board.c */
 void board_init(void);
 void led_set(int n, int on);                 /* n = 0 vert PD12, 1 orange PD13, 2 rouge PD14, 3 bleu PD15 */
 int  led_get(int n);
+int  led_exists(int n);                      /* 1 si la LED n existe sur la carte */
 int  btn_read(void);                         /* bouton bleu PA0 (anti-rebond) */
 void btn_poll(uint32_t now);                 /* toutes les ms : signale les changements par « $BTN v » */
 const char *acc_name(void);                  /* "LIS3DSH", "LIS302DL" ou "aucun" */

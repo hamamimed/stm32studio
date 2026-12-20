@@ -28,7 +28,11 @@ static void clock_168(void)
 }
 
 void SysTick_Handler(void) { HAL_IncTick(); }
+#ifdef BOARD_F429
+void HardFault_Handler(void) { GPIOG->ODR |= GPIO_PIN_14; for (;;) {} }     /* LED rouge fixe (PG14) */
+#else
 void HardFault_Handler(void) { GPIOD->ODR |= GPIO_PIN_14; for (;;) {} }     /* LED rouge fixe */
+#endif
 
 int main(void)
 {

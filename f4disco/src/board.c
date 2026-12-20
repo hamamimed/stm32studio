@@ -97,6 +97,7 @@ void board_init(void)
 
 static uint16_t const LEDPIN[4] = { GPIO_PIN_12, GPIO_PIN_13, GPIO_PIN_14, GPIO_PIN_15 };
 void led_set(int n, int on) { if (n >= 0 && n < 4) HAL_GPIO_WritePin(GPIOD, LEDPIN[n], on ? GPIO_PIN_SET : GPIO_PIN_RESET); }
+int  led_exists(int n) { return n >= 0 && n < 4; }
 int  led_get(int n) { return (n >= 0 && n < 4) ? (int)((GPIOD->ODR & LEDPIN[n]) != 0) : 0; }
 const char *acc_name(void) { return acc; }
 int btn_read(void) { return btn_state; }

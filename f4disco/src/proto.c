@@ -79,11 +79,12 @@ static void command(char *l)
   if (!n) return;
   for (char *p = w[0]; *p; p++) if (*p >= 'a' && *p <= 'z') *p = (char)(*p - 32);
   const char *c = w[0];
-  if (!strcmp(c, "HELLO")) { replyf("$HELLO F4DISCO v%d fw=%d acc=%s audio=%s", F4_PROTO, F4_FW, acc_name(), audio_name()); return; }
+  if (!strcmp(c, "HELLO")) { replyf("$HELLO F4DISCO v%d fw=%d " F4_CARTE "acc=%s audio=%s", F4_PROTO, F4_FW, acc_name(), audio_name()); return; }
   if (!strcmp(c, "PING")) { replyf("$PONG %lu", (unsigned long)HAL_GetTick()); return; }
   if (!strcmp(c, "LED")) {
     if (n < 3) { reply("$ERR LED : !LED n 0|1|T"); return; }
     int k = led_num(w[1]); if (k < 0) { reply("$ERR LED : numero 0 a 3"); return; }
+    if (!led_exists(k)) { replyf("$ERR LED %d absente sur cette carte (" F4_LEDS ")", k); return; }
     int v = (w[2][0] == 'T' || w[2][0] == 't') ? !led_get(k) : atoi(w[2]) != 0;
     led_set(k, v); replyf("$LED %d %d", k, v); return;
   }

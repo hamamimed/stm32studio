@@ -63,6 +63,7 @@ static struct { int on, stereo, ended; uint32_t left, rate, inflight; int32_t cr
 #define WF   ((FIL *)0xC0786800u)
 _Static_assert(sizeof(FIL) <= 0x1800, "FIL depasse la zone SDRAM de f4link");
 static void pcm_open(uint32_t rate);
+static int no_audio;                                     /* $HELLO … audio=aucun (F4 sur 32F429IDISCOVERY) : le son reste sur la F746 */
 static int proto;                                        /* version du protocole de la F4 ($HELLO … v3) : stéréo dès la v3 */
 static void wav_stop(const char *why)
 {
@@ -75,6 +76,7 @@ void f4_pcm_file(const char *path)
   if (!*path) return;
   if (W.on == 2) { W.on = 0; send("!PCM 0"); audio_stream_route(0); }      /* le WAV passe avant le son du lecteur */
   if (!f4_present()) { uart_puts("@W F4 absente : pas de flux PCM\r\n"); return; }
+  if (no_audio) { uart_puts("@ERR F4 PCM : cette F4 n'a pas de sortie son (audio=aucun)\r\n"); return; }
   char fn[100]; strncpy(fn, path, sizeof fn - 1); fn[sizeof fn - 1] = 0; fs_from_utf8(fn);
   if (!fs_ready(fn) || f_open(WF, fn, FA_READ) != FR_OK) { uart_puts("@ERR F4 PCM : fichier introuvable\r\n"); return; }
   uint8_t h[12]; UINT br; uint32_t rate = 0; int ch = 0, bits = 0, fmt = 0;
@@ -122,7 +124,7 @@ static void route_stop(void) { if (W.on == 2) { W.on = 0; send("!PCM 0"); } audi
 static void route_poll(uint32_t now)
 {
   if (W.on == 1) return;                                  /* un WAV (@F4PCM) passe avant */
-  if (!r_want || !f4_present()) { route_stop(); return; }   /* sinon : prise casque de la F746 */
+  if (!r_want || !f4_present() || no_audio) { route_stop(); return; }   /* sinon : prise casque de la F746 */
   int act = audio_stream_active();
   if (W.on == 0) {
     if (!act) return;
@@ -153,6 +155,7 @@ void f4_audio_set(int on)
 {
   r_want = (uint8_t)(on != 0);
   uart_puts(r_want ? "@OK son du lecteur -> F4 (casque de la F4 si elle est branchee)\r\n" : "@OK son du lecteur -> F746 (prise casque CN10)\r\n");
+  if (r_want && f4_present() && no_audio) uart_puts("@W F4 sans sortie son (audio=aucun) : le son reste sur la F746\r\n");
 }
 int f4_audio_want(void) { return r_want; }
 
@@ -197,6 +200,7 @@ static void line(const char *l)
     int first = !present;
     present = 1; strncpy(hello, l + 7, sizeof hello - 1); hello[sizeof hello - 1] = 0;
     { const char *v = strstr(hello, "F4DISCO v"); proto = v ? atoi(v + 9) : 1; }
+    no_audio = strstr(hello, "audio=aucun") != NULL;
     if (first) { uart_puts("@I F4 : presente ("); uart_puts(hello); uart_puts(")\r\n"); need_setup = 1; }
   }
   else if (!strncmp(l, "$BTN ", 5)) btn = atoi(l + 5) != 0;

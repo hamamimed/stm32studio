@@ -27,6 +27,7 @@ int      audio_stream_active(void);                      /* un flux est ouvert (
 void     audio_stream_route(int ext);                    /* 1 : l'interruption ne lit plus le flux, f4link le lit */
 int      audio_stream_route_rate(void);                  /* fréquence du flux mono envoyé (24000, ou 16000 en repli) */
 uint32_t audio_stream_pull(int16_t *dst, uint32_t max);  /* échantillons mono pris dans le flux (volume appliqué) */
+uint32_t audio_stream_pull2(int16_t *dst, uint32_t max); /* trames stéréo telles quelles (fréquence du codec, volume appliqué) */
 /* enregistrement 8 kHz mono 16 bits (dictaphone) */
 void     audio_rec(int on);
 uint32_t audio_rec_read(int16_t *dst, uint32_t max);

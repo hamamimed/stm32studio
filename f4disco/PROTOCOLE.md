@@ -1,4 +1,4 @@
-# Protocole F746 ↔ F4DISCO (version 2, firmware F4 n° 3)
+# Protocole F746 ↔ F4DISCO (version 3, firmware F4 n° 4)
 
 La STM32F4DISCOVERY (STM32F407VG, carte MB997) est un appareil USB CDC (port COM virtuel ST, **0483:5740**)
 branché par sa prise micro-USB **CN5** sur la prise **CN13** de la 32F746GDISCOVERY.
@@ -19,7 +19,7 @@ branché par sa prise micro-USB **CN5** sur la prise **CN13** de la 32F746GDISCO
 
 | Commande | Réponse | Rôle |
 |---|---|---|
-| `!HELLO` | `$HELLO F4DISCO v2 fw=3 acc=LIS302DL audio=CS43L22` | version du protocole (`v2`), du firmware (`fw=3`), accéléromètre détecté par WHO_AM_I (`LIS3DSH`, `LIS302DL` ou `aucun`), codec audio (`CS43L22` ou `aucun`) |
+| `!HELLO` | `$HELLO F4DISCO v3 fw=4 acc=LIS302DL audio=CS43L22` | version du protocole (`v3`), du firmware (`fw=4`), accéléromètre détecté par WHO_AM_I (`LIS3DSH`, `LIS302DL` ou `aucun`), codec audio (`CS43L22` ou `aucun`) |
 | `!PING` | `$PONG ms` | temps depuis le démarrage de la F4, en ms |
 | `!LED n v` | `$LED n v` | LED `n` : `0` verte PD12, `1` orange PD13, `2` rouge PD14, `3` bleue PD15 (ou `V`/`G`, `O`, `R`, `B`) ; `v` = `0`, `1` ou `T` (inverser) |
 | `!LEDS [m]` | `$LEDS m` | les 4 LED d'un coup (masque 0 à 15, bit n = LED n) ; sans argument : lecture |
@@ -36,8 +36,8 @@ branché par sa prise micro-USB **CN5** sur la prise **CN13** de la 32F746GDISCO
 | `!GEO id n a [b] [c]` | `$GEO id y1 y2` | formule n° `n` de `geo_blk.c` (même fichier que la F746), voir plus bas |
 | `!TONE f ms vol` | `$TONE f ms vol` | bip sinusoïdal sur la prise casque de la F4 (CN4) : 20 à 20000 Hz, durée en ms, volume 0..100 |
 | `!VOL v` | `$VOL v` | volume général du CS43L22 (0..100, 75 au démarrage) |
-| `!PCM débit` | `$PCM débit place` | début d'un flux PCM 16 bits mono, 8000 à 48000 Hz (rééchantillonné à 48 kHz) ; `place` = octets libres |
-| `!PCMD n` + `n` octets | `$PCMD place` | bloc de `n` octets binaires (1 à 4096, nombre pair, petit-boutiste) ; réponse après le dernier octet |
+| `!PCM débit [2]` | `$PCM débit place voies` | début d'un flux PCM 16 bits mono, ou stéréo entrelacé G D avec `2` (protocole v3), 8000 à 48000 Hz (rééchantillonné à 48 kHz ; à 48 kHz recopié tel quel) ; `place` = octets libres |
+| `!PCMD n` + `n` octets | `$PCMD place` | bloc de `n` octets binaires (1 à 4096, petit-boutiste, trames entières : multiple de 2 en mono, de 4 en stéréo) ; réponse après le dernier octet |
 | `!PCMD 0` | `$PCMD place` | place libre seulement (sans données) |
 | `!PCM 0` (ou `!PCM`) | `$PCM 0 sous-alim n` | fin du flux ; `n` = nombre de fois où la réserve s'est vidée |
 | `!STOP` | `$OK STOP` | arrête tous les envois périodiques (ADC, ACC, MIC, surveillance DIN), le son et le flux PCM |
@@ -49,7 +49,8 @@ Erreurs : `$ERR commande inconnue X`, `$ERR broche inconnue X`, `$ERR broche occ
 
 ### Flux PCM (crédit)
 
-1. `!PCM 16000` → `$PCM 16000 32766` : la réserve de la F4 (16384 échantillons, environ 1 s à 16 kHz) est vide.
+1. `!PCM 48000 2` → `$PCM 48000 65534 2` : la réserve de la F4 (32768 échantillons en mémoire CCM : 0,34 s en stéréo
+   48 kHz, 2 s en mono 16 kHz) est vide.
 2. L'émetteur envoie des blocs `!PCMD n\n` suivis de `n` octets, sans dépasser la place annoncée moins ce qu'il a déjà
    envoyé et dont il attend encore la réponse. Chaque bloc reçoit `$PCMD place`.
 3. La lecture commence quand la réserve est pleine au quart. Quand la place est trop petite, l'émetteur attend un peu
@@ -101,16 +102,17 @@ PD0 à PD3, PD6 à PD11, PE2, PE4 à PE15.
   de la F746). La F4 peut aussi recevoir un 5 V régulé sur sa broche **5V** quand CN1 n'est pas branché (UM1472 § 7.4).
 * Ne pas tirer plus de 100 mA des broches 5V/3V de la F4. Servos : alimentation séparée, masses reliées.
 
-## Côté F746 (firmware 4.10, n° 73)
+## Côté F746 (firmware 4.10, n° 74)
 
 * `@USB` : état de CN13 et lignes `@I F4 : presente (…), bouton, LED, lignes recues, erreurs` et
   `@I F4 : blocs n, acc x y z mg (période), micro dB (période)` (+ `@I F4 PCM : …` pendant un flux).
 * `@F4 <ligne>` : envoie une ligne brute (ex. `@F4 !LED 1 1`) ; les réponses s'affichent pendant 1,5 s (`@I F4 : $…`).
-* `@F4PCM fichier.wav` : joue un WAV PCM 16 bits (mono, ou stéréo mélangé en mono, 8 à 48 kHz) de la carte microSD
+* `@F4PCM fichier.wav` : joue un WAV PCM 16 bits (mono ou stéréo, 8 à 48 kHz ; stéréo mélangé en mono avec une F4 en protocole v2) de la carte microSD
   (`0:`) ou de la flash (`1:`) sur le casque de la F4 ; `@F4PCM` seul : arrêt.
 * `@F4AUDIO 1` / `@F4AUDIO 0` : le son du lecteur (MP3, radio, son des vidéos et WAV du lecteur) sort sur le casque de
-  la F4 / de la F746. Mono 24 kHz (le mélange G + D, filtré puis décimé par 2), avec le volume du lecteur ; la F4 garde
-  environ 1/3 s d'avance, donc le son arrive avec ce retard (gênant seulement pour les vidéos). Le réglage reste d'une
+  la F4 / de la F746. Avec une F4 en protocole v3 : stéréo 48 kHz tel que la F746 le joue (192 Ko/s) ; avec une F4 en
+  v2 : mono 24 kHz. Volume du lecteur appliqué ; la F4 garde environ 1/4 s d'avance, donc le son arrive avec ce retard
+  (gênant seulement pour les vidéos). Le réglage reste d'une
   appli à l'autre (pas après un redémarrage). Si la F4 est absente ou débranchée, le son revient tout seul sur la F746 ;
   un `@F4PCM` passe avant. Les bips et sons des blocs de la F746 restent sur la F746.
   Si le flux est coupé côté F4 (`!STOP`, `!PCM 0`), la F746 le rouvre.

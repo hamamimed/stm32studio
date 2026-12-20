@@ -1,7 +1,8 @@
 /* audio.c — F4DISCO : sortie casque (CS43L22 : I2C1 PB6/PB9, I2S3 PA4/PC7/PC10/PC12, reset PD4)
  * Sortie fixe 48 kHz stéréo 16 bits par DMA1 flux 5 canal 0 (circulaire), remplie sous interruption :
  *   - bips : !TONE fréquence durée_ms volume ;
- *   - flux PCM mono 16 bits envoyé par la F746 : !PCM débit, puis blocs « !PCMD n » + n octets, rééchantillonnés. */
+ *   - flux PCM 16 bits mono ou stéréo envoyé par la F746 : !PCM débit [voies], puis blocs « !PCMD n » + n octets,
+ *     rééchantillonnés à 48 kHz (à 48 kHz : recopiés tels quels). */
 #include "f4.h"
 #include <math.h>
 #include <string.h>
@@ -9,7 +10,7 @@
 
 #define FS 48000
 #define HALF 256                              /* trames stéréo par moitié de tampon (5,3 ms) */
-#define PCMN 16384                            /* échantillons PCM en attente (0,5 s à 32 kHz) */
+#define PCMN 32768                            /* échantillons PCM en attente, en CCM (64 Ko : 0,34 s en stéréo 48 kHz) */
 static I2C_HandleTypeDef hi2c1; static I2S_HandleTypeDef hi2s3; static DMA_HandleTypeDef hdma;
 static int16_t out[HALF * 4];
 static int ready; static const char *chip = "aucun";
@@ -17,8 +18,9 @@ static int16_t sine[256];
 /* bip */
 static volatile uint32_t ph, step, left; static volatile int amp;
 /* PCM */
-static int16_t pcm[PCMN]; static volatile uint32_t ph_w, ph_r; static volatile uint32_t pstep, pfrac;
-static volatile int pcm_on, pcm_play; static uint32_t under;
+static int16_t pcm[PCMN] __attribute__((section(".ccmram")));   /* lu par le processeur seulement (pas par le DMA) */
+static volatile uint32_t ph_w, ph_r; static volatile uint32_t pstep, pfrac;
+static volatile int pcm_on, pcm_play, pch = 1; static uint32_t under; static int half;
 
 void DMA1_Stream5_IRQHandler(void) { HAL_DMA_IRQHandler(&hdma); }
 
@@ -29,22 +31,29 @@ static uint32_t pcm_count(void) { return (ph_w - ph_r) % PCMN; }
 static void fill(int16_t *d)
 {
   for (int i = 0; i < HALF; i++) {
-    int32_t s = 0;
+    int32_t s = 0, sl, sr;
     if (left) { s += (sine[(ph >> 24) & 255] * amp) >> 7; ph += step; left--; }
+    sl = sr = s;
     if (pcm_on) {
+      uint32_t c = (uint32_t)pch;
       if (!pcm_play && pcm_count() > PCMN / 4) pcm_play = 1;        /* on attend un peu de réserve */
       if (pcm_play) {
-        if (pcm_count() >= 2) {
-          int16_t a = pcm[ph_r], b = pcm[(ph_r + 1u) % PCMN];
-          s += a + (((int32_t)(b - a) * (int32_t)(pfrac >> 1)) >> 15);    /* interpolation linéaire */
+        if (pcm_count() >= 2u * c) {                                  /* trame courante et suivante */
+          int32_t f = (int32_t)(pfrac >> 1);
+          int16_t a = pcm[ph_r], b = pcm[(ph_r + c) % PCMN];
+          int32_t l = a + (((int32_t)(b - a) * f) >> 15), r = l;       /* interpolation linéaire */
+          if (c == 2u) { int16_t a2 = pcm[(ph_r + 1u) % PCMN], b2 = pcm[(ph_r + 3u) % PCMN]; r = a2 + (((int32_t)(b2 - a2) * f) >> 15); }
+          sl += l; sr += r;
           pfrac += pstep;
-          while (pfrac >= 65536u) { pfrac -= 65536u; ph_r = (ph_r + 1u) % PCMN; }
+          while (pfrac >= 65536u) { pfrac -= 65536u; ph_r = (ph_r + c) % PCMN; }
         } else { pcm_play = 0; under++; }
       }
     }
-    if (s > 32767) s = 32767;
-    if (s < -32768) s = -32768;
-    d[2 * i] = d[2 * i + 1] = (int16_t)s;
+    if (sl > 32767) sl = 32767;
+    if (sl < -32768) sl = -32768;
+    if (sr > 32767) sr = 32767;
+    if (sr < -32768) sr = -32768;
+    d[2 * i] = (int16_t)sl; d[2 * i + 1] = (int16_t)sr;
   }
 }
 void HAL_I2S_TxHalfCpltCallback(I2S_HandleTypeDef *h) { if (h == &hi2s3) fill(out); }
@@ -128,26 +137,26 @@ void audio_tone(const char *fs, const char *ms, const char *vs)
 /* !VOL n : volume du casque (0..100) */
 void audio_volume(const char *vs) { int v = vs ? atoi(vs) : 75; if (v < 0) v = 0; if (v > 100) v = 100; if (ready) volume(v); replyf("$VOL %d", v); }
 
-/* !PCM débit : début (8000..48000) ; !PCM 0 : fin */
-void audio_pcm(const char *rs)
+/* !PCM débit [voies] : début (8000..48000 Hz, 1 = mono, 2 = stéréo entrelacé G D) ; !PCM 0 : fin */
+void audio_pcm(const char *rs, const char *cs)
 {
-  int r = rs ? atoi(rs) : 0;
+  int r = rs ? atoi(rs) : 0, ch = cs && atoi(cs) == 2 ? 2 : 1;
   if (r <= 0) { pcm_on = 0; pcm_play = 0; replyf("$PCM 0 sous-alim %lu", (unsigned long)under); return; }
   if (!ready) { reply("$ERR PCM : pas de CS43L22"); return; }
   if (r < 8000) r = 8000;
   if (r > 48000) r = 48000;
   __disable_irq();
-  pcm_on = 0; pcm_play = 0; ph_w = ph_r = 0; pfrac = 0; under = 0;
+  pcm_on = 0; pcm_play = 0; ph_w = ph_r = 0; pfrac = 0; under = 0; half = 0; pch = ch;
   pstep = (uint32_t)((float)r / FS * 65536.f + .5f);                     /* pas en 1/65536 d'échantillon */
   pcm_on = 1;
   __enable_irq();
-  replyf("$PCM %d %lu", r, (unsigned long)(audio_pcm_free()));
+  replyf("$PCM %d %lu %d", r, (unsigned long)(audio_pcm_free()), ch);
 }
 uint32_t audio_pcm_free(void) { return (PCMN - 1u - pcm_count()) * 2u; }
 /* octets reçus d'un bloc !PCMD (16 bits signés, petit-boutiste) */
 void audio_pcm_byte(uint8_t b)
 {
-  static uint8_t lo; static int half;
+  static uint8_t lo;
   if (!half) { lo = b; half = 1; return; }
   half = 0;
   if (!pcm_on || pcm_count() >= PCMN - 1u) return;                    /* plein : l'émetteur aurait dû attendre */

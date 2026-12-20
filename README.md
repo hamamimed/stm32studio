@@ -230,7 +230,7 @@ Mémoire : flash 0x08000000–0x080BFFFF pour le firmware, secteur 7 (0x080C0000
 ## Coprocesseur STM32F4DISCOVERY (branche f4disco)
 
 Une STM32F4DISCOVERY branchée par sa prise micro-USB **CN5** sur **CN13** devient un coprocesseur (à la place de l'ESP32 :
-une seule carte à la fois sur CN13 ; la pile USB hôte de la F746 n'a pas de classe hub). Firmware `f4disco_fw_v3.bin`,
+une seule carte à la fois sur CN13 ; la pile USB hôte de la F746 n'a pas de classe hub). Firmware `f4disco_fw_v4.bin`,
 protocole, broches libres et conseils d'alimentation dans [`f4disco/PROTOCOLE.md`](f4disco/PROTOCOLE.md).
 
 * Entrées/sorties : sorties et entrées TOR, ADC 12 bits, PWM, servos sur les broches libres de la F4.
@@ -238,7 +238,7 @@ protocole, broches libres et conseils d'alimentation dans [`f4disco/PROTOCOLE.md
 * Calcul : formules du studio (`expr.c`) et formules de géométrie/physique (`geo_blk.c`), mêmes fichiers que la F746.
 * Audio : bips sur le casque de la F4 (CS43L22), lecture d'un WAV de la F746 (`@F4PCM 0:/son.wav`, 16 bits, 8 à 48 kHz)
   et son du lecteur MP3/radio/vidéo de la F746 sur le casque de la F4 (`@F4AUDIO 1`, bloc **Son du lecteur → F4**,
-  bouton « MP3 > F4 » de l'appli exemple ; mono 24 kHz, environ 1/3 s de retard).
+  bouton « MP3 > F4 » de l'appli exemple ; stéréo 48 kHz avec `f4disco_fw_v4.bin`, environ 1/4 s de retard).
 * Studio : catégorie **F4DISCOVERY** (LED, bouton, sortie/entrée TOR, ADC, PWM, servo, accéléromètre, micro, bip, formule)
   et appli exemple **Coprocesseur F4DISCOVERY** (menu Exemples et menu des applis).
 * Console : `@F4 <ligne>` (commande brute), `@F4PCM fichier`, `@F4AUDIO 1|0`, état dans `@USB`. F4 absente : blocs à 0, `@W F4 absente`.

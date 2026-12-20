@@ -32,7 +32,8 @@ static const char PN[] = "ABCDEFGHIJK";
 static void send(const char *l)
 {
   char t[220]; int n = snprintf(t, sizeof t, "%s\n", l);
-  if (n > 0) usbser_write(t, n < (int)sizeof t ? n : (int)sizeof t - 1);
+  if (n >= (int)sizeof t) n = (int)sizeof t - 1;
+  if (n > 0 && usbser_tx_free() >= n) usbser_write(t, n);      /* ligne entière ou rien : une ligne coupée casserait le flux PCM */
 }
 /* nombre -> texte court (7 chiffres significatifs), sans printf flottant */
 static char *fnum(char *b, float v)
@@ -56,12 +57,13 @@ static int pin_of(const char *s, int *pi, int *ni)
 
 /* ---------- flux PCM vers la sortie casque de la F4 : fichier WAV (W.on = 1) ou son du lecteur MP3 (W.on = 2) ---------- */
 static struct { int on, stereo, ended; uint32_t left, rate, inflight; int32_t credit; uint32_t t_end, sent, t_ask;
-                uint16_t q[64]; uint8_t qh, qt; uint32_t t_open; } W;   /* q : tailles des blocs envoyés dont la F4 n'a pas encore répondu */
+                uint16_t q[64]; uint8_t qh, qt; uint32_t t_open, ch; int32_t cap, fill; } W;   /* ch : voies envoyées ; cap : réserve de la F4 */   /* q : tailles des blocs envoyés dont la F4 n'a pas encore répondu */
 /* tampon de lecture (2 Ko) et fichier en SDRAM, dans la zone libre 0xC0786000..0xC0787FFF (avant l'appli geo) */
 #define WBUF ((uint8_t *)0xC0786000u)
 #define WF   ((FIL *)0xC0786800u)
 _Static_assert(sizeof(FIL) <= 0x1800, "FIL depasse la zone SDRAM de f4link");
 static void pcm_open(uint32_t rate);
+static int proto;                                        /* version du protocole de la F4 ($HELLO … v3) : stéréo dès la v3 */
 static void wav_stop(const char *why)
 {
   if (W.on == 1) { f_close(WF); W.on = 0; send("!PCM 0"); if (why) { uart_puts("@I F4 PCM : "); uart_puts(why); uart_puts("\r\n"); } }
@@ -90,16 +92,16 @@ void f4_pcm_file(const char *path)
   if (fmt != 1 || bits != 16 || ch < 1 || ch > 2 || rate < 8000 || rate > 48000) {
     f_close(WF); uart_puts("@ERR F4 PCM : WAV 16 bits mono ou stereo, 8000 a 48000 Hz seulement\r\n"); return;
   }
-  W.on = 1; W.ended = 0; W.stereo = ch == 2; W.rate = rate; W.sent = 0; pcm_open(rate);
+  W.on = 1; W.ended = 0; W.stereo = ch == 2; W.rate = rate; W.sent = 0; W.ch = (W.stereo && proto >= 3) ? 2u : 1u; pcm_open(rate);
   char t[24]; snprintf(t, sizeof t, "%lu Hz", (unsigned long)rate);
-  uart_puts("@OK F4 PCM : lecture de "); uart_puts(path); uart_puts(", "); uart_puts(t); uart_puts(W.stereo ? " stereo -> mono\r\n" : " mono\r\n");
+  uart_puts("@OK F4 PCM : lecture de "); uart_puts(path); uart_puts(", "); uart_puts(t); uart_puts(W.ch == 2 ? " stereo\r\n" : W.stereo ? " stereo -> mono\r\n" : " mono\r\n");
 }
 /* peut-on envoyer un bloc ? sinon, quand rien n'est en route, redemande la place libre de la F4 (!PCMD 0) ;
  * sans réponse depuis 0,5 s (réponse perdue), on repart de zéro */
 static int pcm_can(uint32_t now, int32_t credit)
 {
   if (W.qh != W.qt && now - W.t_ask > 500u) { W.qt = W.qh; W.inflight = 0; }
-  if ((uint8_t)(W.qh - W.qt) >= 60u || usbser_tx_free() < 1100) return 0;
+  if ((uint8_t)(W.qh - W.qt) >= 60u || usbser_tx_free() < 2048 + 32) return 0;   /* un bloc entier + son en-tête */
   if (credit < 256) {
     if (W.credit >= 0 && W.qh == W.qt && now - W.t_ask >= 20u) { send("!PCMD 0"); W.q[W.qh++ & 63u] = 0; W.t_ask = now; }
     return 0;
@@ -108,12 +110,13 @@ static int pcm_can(uint32_t now, int32_t credit)
 }
 static void pcm_open(uint32_t rate)
 {
-  char t[24]; W.credit = -1; W.inflight = 0; W.qh = W.qt = 0; W.t_ask = W.t_open = HAL_GetTick();
-  snprintf(t, sizeof t, "!PCM %lu", (unsigned long)rate); send(t);
+  char t[32]; W.credit = -1; W.inflight = 0; W.qh = W.qt = 0; W.t_ask = W.t_open = HAL_GetTick();
+  if (W.ch == 2) snprintf(t, sizeof t, "!PCM %lu 2", (unsigned long)rate); else snprintf(t, sizeof t, "!PCM %lu", (unsigned long)rate);
+  send(t);
 }
 
-/* son du lecteur (MP3, radio, vidéo, WAV du lecteur) vers la F4 : mono 24 kHz, réserve de la F4 limitée à ~1/3 s */
-#define R_FILL 16000                                      /* octets gardés d'avance dans la F4 (32766 au plus) */
+/* son du lecteur (MP3, radio, vidéo, WAV du lecteur) vers la F4 : stéréo à la fréquence du codec (F4 protocole v3),
+ * sinon mono 24 kHz ; la F4 garde ~1/4 s d'avance (W.fill), pas toute sa réserve, pour limiter le retard */
 static uint8_t r_want;
 static void route_stop(void) { if (W.on == 2) { W.on = 0; send("!PCM 0"); } audio_stream_route(0); }
 static void route_poll(uint32_t now)
@@ -123,7 +126,8 @@ static void route_poll(uint32_t now)
   int act = audio_stream_active();
   if (W.on == 0) {
     if (!act) return;
-    W.on = 2; W.ended = 0; W.sent = 0; W.rate = (uint32_t)audio_stream_route_rate();
+    W.on = 2; W.ended = 0; W.sent = 0;
+    if (proto >= 3) { W.ch = 2; W.rate = (uint32_t)audio_rate(); } else { W.ch = 1; W.rate = (uint32_t)audio_stream_route_rate(); }
     pcm_open(W.rate); audio_stream_route(1); return;
   }
   if (!act) {                                             /* fin du morceau : la F4 vide sa réserve, puis on ferme */
@@ -131,15 +135,18 @@ static void route_poll(uint32_t now)
     return;
   }
   W.ended = 0;
-  static int16_t rb[512]; static char hdr[16];
-  for (int blocks = 0; blocks < 4; blocks++) {
-    int32_t eff = W.credit - (32766 - R_FILL);
+  static int16_t rb[1024]; static char hdr[16];
+  if (W.credit < 0) return;                               /* en attente de la réponse à !PCM */
+  for (int blocks = 0; blocks < 6; blocks++) {
+    int32_t eff = W.credit - (W.cap - W.fill);
     if (!pcm_can(now, eff)) return;
-    uint32_t n = audio_stream_pull(rb, eff >= 1024 ? 512u : (uint32_t)eff / 2u);
+    uint32_t fb = 2u * W.ch, max = (eff >= 2048 ? 2048u : (uint32_t)eff) / fb;      /* trames */
+    uint32_t n = W.ch == 2 ? audio_stream_pull2(rb, max) : audio_stream_pull(rb, max);
     if (!n) return;
-    int hn = snprintf(hdr, sizeof hdr, "!PCMD %lu\n", (unsigned long)(2u * n));
-    usbser_write(hdr, hn); usbser_write((const char *)rb, (int)(2u * n));
-    W.credit -= (int32_t)(2u * n); W.inflight += 2u * n; W.sent += 2u * n; W.q[W.qh++ & 63u] = (uint16_t)(2u * n); W.t_ask = now;
+    uint32_t nb = n * fb;
+    int hn = snprintf(hdr, sizeof hdr, "!PCMD %lu\n", (unsigned long)nb);
+    usbser_write(hdr, hn); usbser_write((const char *)rb, (int)nb);
+    W.credit -= (int32_t)nb; W.inflight += nb; W.sent += nb; W.q[W.qh++ & 63u] = (uint16_t)nb; W.t_ask = now;
   }
 }
 void f4_audio_set(int on)
@@ -158,21 +165,22 @@ static void wav_poll(uint32_t now)
   for (int blocks = 0; blocks < 4; blocks++) {
     if (!pcm_can(now, W.credit)) return;
     if (!W.left) {                                         /* fin : on laisse la F4 vider sa réserve */
-      W.ended = 1; W.t_end = now + (uint32_t)((32768 - W.credit) / 2) * 1000u / W.rate + 300u; return;
+      W.ended = 1; W.t_end = now + (uint32_t)((W.cap - W.credit) / (int32_t)(2u * W.ch)) * 1000u / W.rate + 300u; return;
     }
-    uint32_t blk = W.credit >= 1024 ? 1024u : (uint32_t)W.credit & ~1u;     /* octets mono à envoyer */
-    uint32_t want = W.stereo ? 2u * blk : blk; if (want > W.left) want = W.left;
+    uint32_t blk = W.ch == 2 ? (W.credit >= 2048 ? 2048u : (uint32_t)W.credit & ~3u)    /* octets à envoyer */
+                             : (W.credit >= 1024 ? 1024u : (uint32_t)W.credit & ~1u);
+    uint32_t want = (W.stereo && W.ch == 1) ? 2u * blk : blk; if (want > W.left) want = W.left;
     UINT br; if (f_read(WF, in, want, &br) != FR_OK || !br) { W.left = 0; continue; }
     W.left -= br;
     uint32_t n = br;
-    if (W.stereo) {                                         /* (G + D) / 2 */
+    if (W.stereo && W.ch == 1) {                            /* F4 ancienne : (G + D) / 2 */
       n = br / 2u; n &= ~1u;
       for (uint32_t i = 0; i < n / 2u; i++) {
         int16_t l = (int16_t)(in[4 * i] | in[4 * i + 1] << 8), r = (int16_t)(in[4 * i + 2] | in[4 * i + 3] << 8);
         int16_t m = (int16_t)(((int32_t)l + r) / 2); in[2 * i] = (uint8_t)m; in[2 * i + 1] = (uint8_t)((uint16_t)m >> 8);
       }
     }
-    n &= ~1u; if (!n) continue;
+    n &= W.ch == 2 ? ~3u : ~1u; if (!n) continue;
     int hn = snprintf(hdr, sizeof hdr, "!PCMD %lu\n", (unsigned long)n);
     usbser_write(hdr, hn); usbser_write((const char *)in, (int)n);
     W.credit -= (int32_t)n; W.inflight += n; W.sent += n; W.q[W.qh++ & 63u] = (uint16_t)n; W.t_ask = now;
@@ -188,6 +196,7 @@ static void line(const char *l)
   if (!strncmp(l, "$HELLO ", 7)) {
     int first = !present;
     present = 1; strncpy(hello, l + 7, sizeof hello - 1); hello[sizeof hello - 1] = 0;
+    { const char *v = strstr(hello, "F4DISCO v"); proto = v ? atoi(v + 9) : 1; }
     if (first) { uart_puts("@I F4 : presente ("); uart_puts(hello); uart_puts(")\r\n"); need_setup = 1; }
   }
   else if (!strncmp(l, "$BTN ", 5)) btn = atoi(l + 5) != 0;
@@ -204,7 +213,12 @@ static void line(const char *l)
     /* flux coupé côté F4 (!STOP, !PCM 0 tapés à la main, F4 redémarrée) : on le rouvre, sinon la F4 jetterait les données */
     if (HAL_GetTick() - W.t_open > 300u) pcm_open(W.rate);
   }
-  else if (!strncmp(l, "$PCM ", 5) && W.on) { W.credit = (int32_t)strtoul(strchr(l + 5, ' ') ? strchr(l + 5, ' ') : "0", NULL, 10); }
+  else if (!strncmp(l, "$PCM ", 5) && W.on) {               /* $PCM débit place [voies] : réserve vide de la F4 */
+    const char *sp = strchr(l + 5, ' ');
+    W.credit = W.cap = (int32_t)strtoul(sp ? sp : "0", NULL, 10);
+    int32_t q = (int32_t)(W.rate * 2u * W.ch / 4u);                   /* 1/4 s d'avance */
+    W.fill = q < W.cap * 3 / 4 ? q : W.cap * 3 / 4;
+  }
   else if (!strncmp(l, "$PCMD ", 6) && W.on) {               /* réponse au plus ancien bloc envoyé : place libre de la F4 */
     uint32_t fr = strtoul(l + 6, NULL, 10);
     if (W.qh != W.qt) { uint16_t n = W.q[W.qt++ & 63u]; W.inflight = W.inflight >= n ? W.inflight - n : 0; }

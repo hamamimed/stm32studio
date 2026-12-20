@@ -104,7 +104,7 @@ static void command(char *l)
   if (!strcmp(c, "MICRAW")) { mic_raw(); return; }
   if (!strcmp(c, "TONE")) { audio_tone(n > 1 ? w[1] : NULL, n > 2 ? w[2] : NULL, n > 3 ? w[3] : NULL); return; }
   if (!strcmp(c, "VOL")) { audio_volume(n > 1 ? w[1] : NULL); return; }
-  if (!strcmp(c, "PCM")) { audio_pcm(n > 1 ? w[1] : NULL); return; }
+  if (!strcmp(c, "PCM")) { audio_pcm(n > 1 ? w[1] : NULL, n > 2 ? w[2] : NULL); return; }
   if (!strcmp(c, "PCMD")) {                  /* suivent n octets binaires (PCM 16 bits mono) */
     long k = n > 1 ? atol(w[1]) : 0;
     if (k == 0) { replyf("$PCMD %lu", (unsigned long)audio_pcm_free()); return; }   /* !PCMD 0 : place libre, sans données */

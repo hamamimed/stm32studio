@@ -114,6 +114,20 @@ uint32_t audio_stream_pull(int16_t *d, uint32_t max)
   }
   return n;
 }
+uint32_t audio_stream_pull2(int16_t *d, uint32_t max)
+{
+  if (!st_on || st_pause || !st_ext) return 0;
+  uint32_t n = 0;
+  while (n < max && st_h != st_t) {
+    uint32_t k = st_t % STRN;
+    for (int c = 0; c < 2; c++) {
+      float v = (float)strb[2 * k + c] * st_vol;
+      d[2 * n + c] = (int16_t)(v > 32767.0f ? 32767.0f : v < -32768.0f ? -32768.0f : v);
+    }
+    n++; st_t++; st_played++;
+  }
+  return n;
+}
 
 /* ajoute n trames source (mono ou stéréo) ; renvoie le nombre de trames source consommées */
 uint32_t audio_stream_write(const int16_t *src, uint32_t n, int ch)

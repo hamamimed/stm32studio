@@ -5,7 +5,7 @@ Brancher la prise micro-USB CN5 de la STM32F4DISCOVERY sur le PC (la carte alime
     python test_f4.py COM12      (port donné)
     python test_f4.py --btn      (attend aussi un appui sur le bouton bleu)
     python test_f4.py --son      (joue aussi une gamme de 4 s en PCM 16 kHz sur le casque de la F4)
-Version 2 du script (protocole v2, firmware F4 n° 3).
+Version 3 du script (protocole v3, firmware F4 n° 4).
 """
 import sys, time, math, struct
 import serial
@@ -43,7 +43,7 @@ def main():
         return lines
 
     print("port", port)
-    ask("!HELLO", "$HELLO F4DISCO v2")
+    ask("!HELLO", "$HELLO F4DISCO v3")
     ask("!PING", "$PONG")
     for k, nom in enumerate(["verte", "orange", "rouge", "bleue"]):
         ask("!LED %d 1" % k, "$LED %d 1" % k); time.sleep(0.25)

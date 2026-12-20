@@ -2,8 +2,8 @@
 #ifndef F4_H
 #define F4_H
 #include "stm32f4xx_hal.h"
-#define F4_PROTO 2                           /* version du protocole (dans $HELLO) */
-#define F4_FW    3                           /* version du firmware (fichier f4disco_fw_v3.bin) */
+#define F4_PROTO 3                           /* version du protocole (dans $HELLO) */
+#define F4_FW    4                           /* version du firmware (fichier f4disco_fw_v4.bin) */
 
 /* board.c */
 void board_init(void);
@@ -28,7 +28,7 @@ void mic_cmd(const char *a); void mic_raw(void); void mic_poll(uint32_t now); vo
 /* audio.c */
 void audio_init(void); const char *audio_name(void);
 void audio_tone(const char *f, const char *ms, const char *v); void audio_volume(const char *v);
-void audio_pcm(const char *rate); uint32_t audio_pcm_free(void); void audio_pcm_byte(uint8_t b); void audio_stop(void);
+void audio_pcm(const char *rate, const char *ch); uint32_t audio_pcm_free(void); void audio_pcm_byte(uint8_t b); void audio_stop(void);
 
 /* proto.c */
 void proto_poll(void);                       /* lit les commandes « ! » reçues par l'USB */

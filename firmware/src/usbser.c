@@ -16,8 +16,8 @@
 #include <stdio.h>
 
 #define RXN 2048u
-#define TXN 4096u                            /* une trame du programmateur ESP8266 fait jusqu'à 2 Ko */
-#define TB ((uint8_t *)0xC0782000u)                /* tampon d'émission en SDRAM (4 Ko) */
+#define TXN 8192u                            /* une trame du programmateur ESP8266 fait jusqu'à 2 Ko ; son stéréo vers la F4 : 192 Ko/s */
+#define TB ((uint8_t *)0xC0782000u)                /* tampon d'émission en SDRAM (8 Ko, jusqu'à 0xC0784000) */
 static struct {
   int chip;                                  /* 0 aucun, 1 CH340, 2 CP210x */
   uint8_t in_ep, out_ep, in_pipe, out_pipe; uint16_t in_mps, out_mps;

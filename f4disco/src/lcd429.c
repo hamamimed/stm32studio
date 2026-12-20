@@ -239,6 +239,7 @@ void lcd_init(void)
   text(8, 76, 2, (uint16_t)color("b0bec5", 0), -1, "Ecran pilote par la F746");
   text(8, 300, 1, (uint16_t)color("607d8b", 0), -1, "USB CN6 -> CN13 de la F746");
   ts_init();
+  gyro_init(&hspi5);                           /* le gyroscope partage SPI5 */
 }
 const char *lcd_name(void) { return !lcd_ok ? "aucun" : ts_ok ? "240x320,tactile" : "240x320"; }
 

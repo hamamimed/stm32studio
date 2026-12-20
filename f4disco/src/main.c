@@ -56,7 +56,7 @@ int main(void)
     if (now != last) {
       last = now; btn_poll(now); io_poll_ms(now); io_adc_poll(now); acc_poll(now);
 #ifdef BOARD_F429
-      lcd_touch_poll(now);
+      lcd_touch_poll(now); gyro_poll(now);
 #endif
     }
     mic_poll(now);

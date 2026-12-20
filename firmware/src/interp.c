@@ -58,7 +58,7 @@
   X(OBD,0,2) X(ODOMETER,1,2) X(GOTO_APP,1,0) \
   X(F4_LED,1,0) X(F4_BTN,0,1) X(F4_DOUT,1,0) X(F4_DIN,0,1) X(F4_ADC,0,1) X(F4_PWM,1,0) X(F4_SERVO,1,0) \
   X(F4_ACCEL,0,3) X(F4_MIC,0,1) X(F4_TONE,2,0) X(F4_CALC,3,2) X(F4_AUDIO,1,1) \
-  X(F4_LCD,1,0) X(F4_LCD_TXT,1,0) X(F4_LCD_BAR,1,0) X(F4_LCD_BTN,0,1) X(F4_TOUCH,0,3)
+  X(F4_LCD,1,0) X(F4_LCD_TXT,1,0) X(F4_LCD_BAR,1,0) X(F4_LCD_BTN,0,1) X(F4_TOUCH,0,3) X(F4_GYRO,1,3)
 #define X_ENUM(n,i,o) T_##n,
 #define X_NAME(n,i,o) #n,
 #define X_IN(n,i,o)   i,
@@ -467,7 +467,8 @@ static void make_block(char **f, int nf, int *voices)
     case T_F4_PWM:   b->cv = f4_reg(3, port, pin, (int)b->n[2], NULL); break;          /* n2 : fréquence (Hz) */
     case T_F4_SERVO: b->cv = f4_reg(4, port, pin, 0, NULL); break;
     case T_F4_CALC:  b->cv = f4_reg(5, 0, 0, 0, b->s1); break;                         /* s1 : formule */
-    case T_F4_ACCEL: f4_reg_stream((int)b->n[0], 0); break;                            /* n0 : période (ms) */
+    case T_F4_ACCEL: f4_reg_stream((int)b->n[0], 0); break;
+    case T_F4_GYRO:  f4_reg_gyro((int)b->n[0]); break;                                    /* n0 : période (ms), n1 : 1 = angles */                            /* n0 : période (ms) */
     case T_F4_MIC:   f4_reg_stream(0, (int)b->n[0]); break;
     /* écran de la F4 (32F429IDISCOVERY) : n = x y taille déc. (texte) ou x y l h ; s1 texte / « min max » ; s2 couleurs */
     case T_F4_LCD:     f4_lcd_screen((int)b->n[0], b->s2); break;                    /* n0 : rotation, s2 : fond */
@@ -681,6 +682,9 @@ static void step(uint32_t now)
       case T_F4_LCD_TXT: case T_F4_LCD_BAR: f4_lcd_val((int)b->cv, a); break;
       case T_F4_LCD_BTN: o[0] = (float)f4_lcd_btn((int)b->cv); break;
       case T_F4_TOUCH: f4_touch(o); break;
+      case T_F4_GYRO:                            /* front montant sur ZÉRO : nouveau zéro, angles remis à 0 */
+        f4_gyro(b->n[1] != 0, a != 0 && !b->p, o);
+        b->p = (a != 0); break;
       case T_F4_AUDIO:                           /* front montant : son du lecteur F746 <-> F4 (réglage gardé d'une appli à l'autre) */
         if (a != 0 && !b->p) f4_audio_set(!f4_audio_want());
         b->p = (a != 0); o[0] = (float)f4_audio_want(); break;

@@ -130,6 +130,7 @@ int   usbser_is_f4(void); void f4_poll(void); int f4_present(void); void f4_cons
 void  f4_program_loaded(void); void f4_led(int n, int on); int f4_btn(void);
 int   f4_reg(int kind, int pi, int ni, int par, const char *expr); void f4_reg_stream(int acc_ms, int mic_ms);
 void  f4_out(int k, float v); float f4_in(int k); void f4_accel(float *o); float f4_mic(void);
+void  f4_reg_gyro(int ms); void f4_gyro(int angle, int zero, float *o);
 void  f4_tone(float hz, float ms, float vol); void f4_calc(int k, float x, float a, float b, float *o); void f4_pcm_file(const char *path);
 void  f4_audio_set(int on); int f4_audio_want(void);           /* son du lecteur MP3/radio/vidéo vers la F4 */
 int   f4_lcd_reg(int kind, const float *n, const char *s1, const char *s2);   /* écran de la F4 (F429) : 0 texte, 1 barre, 2 bouton */

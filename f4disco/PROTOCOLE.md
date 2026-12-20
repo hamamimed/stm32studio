@@ -1,4 +1,4 @@
-# Protocole F746 ↔ F4DISCO (version 3, firmware F4 n° 4 ; version 4 sur la 32F429IDISCOVERY, firmware F429 n° 2)
+# Protocole F746 ↔ F4DISCO (version 3, firmware F4 n° 4 ; version 4 sur la 32F429IDISCOVERY, firmware F429 n° 3)
 
 La STM32F4DISCOVERY (STM32F407VG, carte MB997) est un appareil USB CDC (port COM virtuel ST, **0483:5740**)
 branché par sa prise micro-USB **CN5** sur la prise **CN13** de la 32F746GDISCOVERY.
@@ -125,10 +125,10 @@ PD0 à PD3, PD6 à PD11, PE2, PE4 à PE15.
   Si la F4 est rebranchée, tout est renvoyé.
 * F4 absente : les blocs donnent 0 et la console reçoit `@W F4 absente …` (au plus toutes les 30 s), sans plantage.
 
-## Version 4 : 32F429IDISCOVERY avec écran (firmware `f429disco_fw_v2.bin`, F746 n° 77)
+## Version 4 : 32F429IDISCOVERY avec écran et gyroscope (firmware `f429disco_fw_v3.bin`, F746 n° 78)
 
 Même liaison (prise micro-USB **CN6** de la F429 sur **CN13**), mêmes commandes que la version 3, plus l'écran.
-`$HELLO F4DISCO v4 fw=2 carte=F429 acc=aucun audio=aucun ecran=240x320,tactile`
+`$HELLO F4DISCO v4 fw=3 carte=F429 acc=aucun audio=aucun ecran=240x320,tactile gyro=L3GD20`
 
 * Absents sur la F429 : accéléromètre, micro, son (`$ERR … absent sur la F429`). LED : `0` verte PG13, `2` rouge PG14.
 * Broches libres : PA5 PB4 PB7 PC3 PC8 PC11 PC12 PC13 PD2 PD4 PD5 PD7 PE2..PE6 PF6 PG2 PG3 PG9 (ports A à G) ;
@@ -155,11 +155,25 @@ Couleurs : `rrggbb`, `#rrggbb` ou `noir blanc rouge vert bleu jaune orange gris 
 Événements sans demande : `$TOUCH x y` quand le doigt se pose ou bouge de plus de 2 pixels (toutes les 20 ms au plus),
 `$TOUCH -1 -1` quand il se lève. Coordonnées dans l'orientation choisie par `!LCD ROT`.
 
-### Côté F746 (n° 77) et studio (v36)
+### Gyroscope `!GYRO` (L3GD20, ou I3G4250D sur les cartes récentes ; SPI5 partagé avec l'écran, sélection PC1)
+
+Gamme ±500 °/s, 95 mesures par seconde. Le zéro est pris au démarrage de la F429 puis suit lentement la dérive du capteur
+quand la carte est immobile (moins de 1,5 °/s sur les 3 axes).
+
+| Commande | Réponse |
+|---|---|
+| `!GYRO` | `$GYRO x y z` en °/s (une décimale), ou `$ERR GYRO : pas de gyroscope (WHO_AM_I = …)` |
+| `!GYRO ms` | une ligne `$GYRO` toutes les ms (10 au moins) ; `!GYRO 0` arrête ; `!STOP` aussi |
+| `!GYRO Z` | nouveau zéro (32 mesures, environ 0,4 s, carte immobile), puis `$GYRO` |
+
+### Côté F746 (n° 78) et studio (v37)
 
 * Blocs de la catégorie **F4 écran (F429)** : **Écran de la F429** (orientation, fond ; front montant sur EFF = effacer et
   redessiner), **Texte** (`{}` remplacé par la valeur de IN), **Barre** (min, max), **Bouton tactile** (sortie 1 tant que
-  le doigt est dedans), **Toucher** (doigt, x, y). 24 blocs d'écran au plus.
+  le doigt est dedans), **Toucher** (doigt, x, y), **Gyroscope** (x, y, z en °/s, ou angles en ° calculés par la F746 ;
+  front montant sur ZÉRO : nouveau zéro et angles remis à 0 ; la F746 demande aussi un zéro à chaque chargement de
+  programme). 24 blocs d'écran au plus.
 * La F746 efface l'écran de la F4 et redessine tout au chargement d'un programme et quand la F4 se rebranche ;
   ensuite seulement ce qui change, 10 fois par seconde au plus par bloc.
-* Appli exemple **Écran de la F429** (menu Exemples, bouton « F429 » du menu des applis).
+* Appli exemple **Écran de la F429** (menu Exemples, bouton « F429 » du menu des applis) : angle autour de z affiché
+  sur les deux écrans ; « Redessiner F429 » remet aussi l'angle à 0.

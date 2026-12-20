@@ -89,7 +89,7 @@ static void command(char *l)
   const char *c = w[0];
   if (!strcmp(c, "HELLO")) { 
 #ifdef BOARD_F429
-    replyf("$HELLO F4DISCO v%d fw=%d " F4_CARTE "acc=%s audio=%s ecran=%s", F4_PROTO, F4_FW, acc_name(), audio_name(), lcd_name());
+    replyf("$HELLO F4DISCO v%d fw=%d " F4_CARTE "acc=%s audio=%s ecran=%s gyro=%s", F4_PROTO, F4_FW, acc_name(), audio_name(), lcd_name(), gyro_name());
 #else
     replyf("$HELLO F4DISCO v%d fw=%d " F4_CARTE "acc=%s audio=%s", F4_PROTO, F4_FW, acc_name(), audio_name());
 #endif
@@ -115,6 +115,11 @@ static void command(char *l)
   if (!strcmp(c, "PWM")) { io_pwm(n > 1 ? w[1] : NULL, n > 2 ? w[2] : NULL, n > 3 ? w[3] : NULL); return; }
   if (!strcmp(c, "SERVO")) { io_servo(n > 1 ? w[1] : NULL, n > 2 ? w[2] : NULL); return; }
   if (!strcmp(c, "ACC")) { acc_cmd(n > 1 ? w[1] : NULL); return; }
+#ifdef BOARD_F429
+  if (!strcmp(c, "GYRO")) { gyro_cmd(n > 1 ? w[1] : NULL); return; }
+#else
+  if (!strcmp(c, "GYRO")) { reply("$ERR GYRO : pas de gyroscope sur cette carte"); return; }
+#endif
   if (!strcmp(c, "MIC")) { mic_cmd(n > 1 ? w[1] : NULL); return; }
   if (!strcmp(c, "GEO")) { geo(w, n); return; }
   if (!strcmp(c, "MICRAW")) { mic_raw(); return; }
@@ -127,7 +132,13 @@ static void command(char *l)
     if (k < 0 || k > 4096) { reply("$ERR PCMD : 0 a 4096 octets"); return; }
     bin_left = (uint32_t)k; return;           /* réponse « $PCMD place » à la fin du bloc */
   }
-  if (!strcmp(c, "STOP")) { io_stop_streams(); acc_stop(); mic_stop(); audio_stop(); reply("$OK STOP"); return; }
+  if (!strcmp(c, "STOP")) {
+    io_stop_streams(); acc_stop(); mic_stop(); audio_stop();
+#ifdef BOARD_F429
+    gyro_stop();
+#endif
+    reply("$OK STOP"); return;
+  }
   replyf("$ERR commande inconnue %s", c);
 }
 

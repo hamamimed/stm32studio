@@ -10,7 +10,7 @@ MCU     = STM32F429xx
 STARTUP = startup_stm32f429xx.s
 LDS     = src/link429.ld
 # pas d'accéléromètre LIS302DL, de micro MEMS ni de CS43L22 sur la F429 : board429.c remplace board.c, nodev429.c les répond
-BSRC    = $(filter-out src/board.c src/acc.c src/mic.c src/audio.c src/nodev429.c src/board429.c src/lcd429.c,$(wildcard src/*.c)) src/board429.c src/nodev429.c src/lcd429.c
+BSRC    = $(filter-out src/board.c src/acc.c src/mic.c src/audio.c src/nodev429.c src/board429.c src/lcd429.c src/gyro429.c,$(wildcard src/*.c)) src/board429.c src/nodev429.c src/lcd429.c src/gyro429.c
 # écran : polices de la F746 (../firmware/deps, voir ../firmware/deps.sh)
 FONTS   = $(patsubst %,../firmware/deps/Utilities/Fonts/font%.c,8 12 16 20 24)
 XINC    = -I../firmware/deps/Utilities/Fonts
@@ -20,7 +20,7 @@ BUILD   = build
 MCU     = STM32F407xx
 STARTUP = startup_stm32f407xx.s
 LDS     = src/link.ld
-BSRC    = $(filter-out src/board429.c src/nodev429.c src/lcd429.c,$(wildcard src/*.c))
+BSRC    = $(filter-out src/board429.c src/nodev429.c src/lcd429.c src/gyro429.c,$(wildcard src/*.c))
 endif
 D       = deps
 CC      = arm-none-eabi-gcc

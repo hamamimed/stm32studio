@@ -4,7 +4,7 @@
 #include "stm32f4xx_hal.h"
 #ifdef BOARD_F429
 #define F4_PROTO 4                           /* version du protocole (dans $HELLO) : v4 = écran (!LCD, $TOUCH) */
-#define F4_FW    2                           /* version du firmware (fichier f429disco_fw_v2.bin) */
+#define F4_FW    3                           /* version du firmware (fichier f429disco_fw_v3.bin) */
 #define F4_CARTE "carte=F429 "               /* $HELLO : 32F429IDISCOVERY (la F746 l'affiche) */
 #define F4_LEDS  "0 vert PG13, 2 rouge PG14"
 #else
@@ -42,6 +42,8 @@ void audio_pcm(const char *rate, const char *ch); uint32_t audio_pcm_free(void);
 
 /* lcd429.c (F429 seulement) */
 void lcd_init(void); const char *lcd_name(void); void lcd_cmd(char *a); void lcd_touch_poll(uint32_t now);
+/* gyro429.c (F429 seulement) */
+void gyro_init(SPI_HandleTypeDef *h); const char *gyro_name(void); void gyro_cmd(const char *a); void gyro_poll(uint32_t now); void gyro_stop(void);
 
 /* proto.c */
 void proto_poll(void);                       /* lit les commandes « ! » reçues par l'USB */

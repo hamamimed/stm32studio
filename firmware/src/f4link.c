@@ -18,6 +18,7 @@ static uint32_t t_hello, t_echo, t_warn, n_lines, n_err;
 static int btn;
 static uint8_t led_want, led_used, led_known, led_sent;    /* masques des 4 LED (bit n = LED n) */
 static float acc[3], mic; static uint16_t acc_per, mic_per;
+static float gyr[3], ang[3]; static uint16_t gyr_per; static uint32_t gyr_t;   /* gyroscope de la F429 : °/s et angles intégrés ici */
 
 /* écran de la F4 (32F429IDISCOVERY, protocole v4) : blocs F4_LCD… ; dessin redemandé (dirty) après chaque !LCD CLR */
 enum { L_TXT, L_BAR, L_BTN };
@@ -213,7 +214,7 @@ static void line(const char *l)
     { const char *v = strstr(hello, "F4DISCO v"); proto = v ? atoi(v + 9) : 1; }
     no_audio = strstr(hello, "audio=aucun") != NULL;
     if (first) {
-      btn = 0; memset(acc, 0, sizeof acc); mic = 0; led_sent = 0; led_known = 0; t_down = 0;   /* rien de l'ancienne carte */
+      btn = 0; memset(acc, 0, sizeof acc); mic = 0; memset(gyr, 0, sizeof gyr); memset(ang, 0, sizeof ang); gyr_t = 0; led_sent = 0; led_known = 0; t_down = 0;   /* rien de l'ancienne carte */
       uart_puts("@I F4 : presente ("); uart_puts(hello); uart_puts(")\r\n"); need_setup = 1;
     }
   }
@@ -221,6 +222,12 @@ static void line(const char *l)
   else if (!strncmp(l, "$TOUCH ", 7)) { char *e; t_x = (int)strtol(l + 7, &e, 10); t_y = (int)strtol(e, NULL, 10); t_down = t_x >= 0; }
   else if (!strncmp(l, "$ACC ", 5)) { char *e; acc[0] = strtof(l + 5, &e); acc[1] = strtof(e, &e); acc[2] = strtof(e, NULL); }
   else if (!strncmp(l, "$MIC ", 5)) mic = strtof(l + 5, NULL);
+  else if (!strncmp(l, "$GYRO ", 6)) {
+    char *e; uint32_t now = HAL_GetTick();
+    gyr[0] = strtof(l + 6, &e); gyr[1] = strtof(e, &e); gyr[2] = strtof(e, NULL);
+    if (gyr_t && now - gyr_t < 1000u) for (int i = 0; i < 3; i++) ang[i] += gyr[i] * (float)(now - gyr_t) * 0.001f;
+    gyr_t = now;
+  }
   else if ((!strncmp(l, "$DIN ", 5) || !strncmp(l, "$ADC ", 5)) && pin_of(l + 5, &pi, &ni)) {
     if ((k = find(l[1] == 'D' ? K_DIN : K_ADC, pi, ni)) >= 0) { const char *v = strchr(l + 5, ' '); if (v) io[k].val = strtof(v, NULL); }
   }
@@ -262,6 +269,10 @@ static void setup(void)
   }
   if (acc_per) { snprintf(t, sizeof t, "!ACC %u", acc_per); send(t); }
   if (mic_per) { snprintf(t, sizeof t, "!MIC %u", mic_per); send(t); }
+  if (gyr_per) {                                              /* nouveau zéro (le capteur dérive en chauffant), puis le flux */
+    send("!GYRO Z"); snprintf(t, sizeof t, "!GYRO %u", gyr_per); send(t);
+    gyr_t = 0; memset(ang, 0, sizeof ang);
+  }
   if (W.on) pcm_open(W.rate);                                 /* !STOP a coupé le flux PCM : on le rouvre */
   led_known = 0;
   if (lcd_used) lcd_clear = 1;                                /* l'écran de la F4 est effacé puis tout est redessiné */
@@ -426,7 +437,8 @@ static int need(void)
 }
 void f4_program_loaded(void)
 {
-  led_used = 0; led_want = 0; t_warn = 0; nio = 0; acc_per = mic_per = 0;
+  led_used = 0; led_want = 0; t_warn = 0; nio = 0; acc_per = mic_per = 0; gyr_per = 0;
+  memset(gyr, 0, sizeof gyr); memset(ang, 0, sizeof ang); gyr_t = 0;
   nlcd = 0; lcd_used = 0; lcd_rot = 0; strcpy(lcd_bg, "000000"); lcd_clear = 0;
   memset(acc, 0, sizeof acc); mic = 0;
   if (f4_present()) need_setup = 1;                           /* après la lecture de tous les blocs */
@@ -450,6 +462,18 @@ void f4_reg_stream(int acc_ms, int mic_ms)
   if (acc_ms > 0 && (!acc_per || acc_ms < acc_per)) acc_per = (uint16_t)(acc_ms < 10 ? 10 : acc_ms);
   if (mic_ms > 0 && (!mic_per || mic_ms < mic_per)) mic_per = (uint16_t)(mic_ms < 20 ? 20 : mic_ms);
   if (f4_present()) need_setup = 1;
+}
+void f4_reg_gyro(int ms)
+{
+  if (ms > 0 && (!gyr_per || ms < gyr_per)) gyr_per = (uint16_t)(ms < 10 ? 10 : ms);
+  if (f4_present()) need_setup = 1;
+}
+/* angle = 0 : vitesses en °/s ; 1 : angles (intégrés depuis le début ou le dernier zéro) ; zero : nouveau zéro du capteur */
+void f4_gyro(int angle, int zero, float *o)
+{
+  int p = need();
+  if (zero) { memset(ang, 0, sizeof ang); if (p) send("!GYRO Z"); }
+  for (int i = 0; i < 3; i++) o[i] = p ? (angle ? ang[i] : gyr[i]) : 0;
 }
 void f4_out(int k, float v) { if (k >= 0 && k < nio) io[k].val = v; need(); }
 float f4_in(int k) { return (need() && k >= 0 && k < nio) ? io[k].val : 0; }

@@ -4,7 +4,7 @@ Studio de programmation par blocs (logique + écran tactile + audio) pour la car
 **STM32F746G-DISCO**, et son firmware interpréteur.
 
 ```
-studio/stm32studio-pc_v33.html   éditeur (Chrome ou Edge sur PC)
+studio/stm32studio-pc_v34.html   éditeur (Chrome ou Edge sur PC)
 firmware/                       firmware C HAL + LVGL v9 (compilé par GitHub Actions)
 ```
 
@@ -37,7 +37,7 @@ capture audio — sans câble USB. (Web Serial n'est pas disponible sur une page
 
 **Par USB** :
 
-1. Ouvrir `studio/stm32studio-pc_v33.html` dans Chrome ou Edge.
+1. Ouvrir `studio/stm32studio-pc_v34.html` dans Chrome ou Edge.
 2. Dessiner le schéma (onglet Logique) et l'écran (onglet Écran 480×272). ▶ Simuler pour tester sur le PC.
 3. 🔌 **Connecter USB** → choisir « STLink Virtual COM Port ».
 4. ⬆ **Téléverser** : le programme est envoyé, enregistré en flash et lancé tout de suite.
@@ -227,9 +227,17 @@ Prérequis : `gcc-arm-none-eabi`, `libnewlib-arm-none-eabi`, `git`, `make`.
 
 Mémoire : flash 0x08000000–0x080BFFFF pour le firmware, secteur 7 (0x080C0000) pour le programme du studio.
 
-## Coprocesseur STM32F4DISCOVERY (branche f4disco, étape 1)
+## Coprocesseur STM32F4DISCOVERY (branche f4disco)
 
 Une STM32F4DISCOVERY branchée par sa prise micro-USB **CN5** sur **CN13** devient un coprocesseur (à la place de l'ESP32 :
-une seule carte à la fois sur CN13). Firmware et protocole dans [`f4disco/`](f4disco/PROTOCOLE.md).
-Étape 1 : `$HELLO`, LED et bouton ; blocs **LED de la F4** et **Bouton bleu de la F4** (catégorie F4DISCOVERY du studio),
-commande `@F4 <ligne>` et état dans `@USB`. Alimenter la F4 par sa prise ST-Link **CN1** (son CN5 ne l'alimente pas).
+une seule carte à la fois sur CN13 ; la pile USB hôte de la F746 n'a pas de classe hub). Firmware `f4disco_fw_v3.bin`,
+protocole, broches libres et conseils d'alimentation dans [`f4disco/PROTOCOLE.md`](f4disco/PROTOCOLE.md).
+
+* Entrées/sorties : sorties et entrées TOR, ADC 12 bits, PWM, servos sur les broches libres de la F4.
+* Capteurs : accéléromètre (LIS3DSH ou LIS302DL, détecté), niveau du micro MP45DT02, bouton bleu, 4 LED.
+* Calcul : formules du studio (`expr.c`) et formules de géométrie/physique (`geo_blk.c`), mêmes fichiers que la F746.
+* Audio : bips sur le casque de la F4 (CS43L22) et lecture d'un WAV de la F746 (`@F4PCM 0:/son.wav`, 16 bits, 8 à 48 kHz).
+* Studio : catégorie **F4DISCOVERY** (LED, bouton, sortie/entrée TOR, ADC, PWM, servo, accéléromètre, micro, bip, formule)
+  et appli exemple **Coprocesseur F4DISCOVERY** (menu Exemples et menu des applis).
+* Console : `@F4 <ligne>` (commande brute), `@F4PCM fichier`, état dans `@USB`. F4 absente : blocs à 0, `@W F4 absente`.
+* Alimenter la F4 par sa prise ST-Link **CN1** (son CN5 ne l'alimente pas).

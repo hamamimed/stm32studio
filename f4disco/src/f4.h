@@ -2,8 +2,8 @@
 #ifndef F4_H
 #define F4_H
 #include "stm32f4xx_hal.h"
-#define F4_PROTO 1                           /* version du protocole (dans $HELLO) */
-#define F4_FW    2                           /* version du firmware (fichier f4disco_fw_v2.bin) */
+#define F4_PROTO 2                           /* version du protocole (dans $HELLO) */
+#define F4_FW    3                           /* version du firmware (fichier f4disco_fw_v3.bin) */
 
 /* board.c */
 void board_init(void);
@@ -14,6 +14,21 @@ void btn_poll(uint32_t now);                 /* toutes les ms : signale les chan
 const char *acc_name(void);                  /* "LIS3DSH", "LIS302DL" ou "aucun" */
 int  pin_parse(const char *s, GPIO_TypeDef **port, uint16_t *pin, int *port_idx, int *pin_idx);
 int  pin_free(int port_idx, int pin_idx);    /* 1 si la broche est libre sur la carte MB997 */
+
+uint8_t acc_rd(uint8_t reg); void acc_wr(uint8_t reg, uint8_t v);
+
+/* io.c */
+int  io_pin(const char *s, int *pi, int *ni);
+void io_dout(const char *p, const char *v); void io_din(const char *p, const char *pull);
+void io_adc(const char *p, const char *per); void io_pwm(const char *p, const char *f, const char *d); void io_servo(const char *p, const char *a);
+void io_poll_ms(uint32_t now); void io_adc_poll(uint32_t now); void io_stop_streams(void);
+/* acc.c, mic.c */
+void acc_cmd(const char *a); void acc_poll(uint32_t now); void acc_stop(void);
+void mic_cmd(const char *a); void mic_raw(void); void mic_poll(uint32_t now); void mic_stop(void);
+/* audio.c */
+void audio_init(void); const char *audio_name(void);
+void audio_tone(const char *f, const char *ms, const char *v); void audio_volume(const char *v);
+void audio_pcm(const char *rate); uint32_t audio_pcm_free(void); void audio_pcm_byte(uint8_t b); void audio_stop(void);
 
 /* proto.c */
 void proto_poll(void);                       /* lit les commandes « ! » reçues par l'USB */

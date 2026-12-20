@@ -45,13 +45,20 @@ int pin_parse(const char *s, GPIO_TypeDef **port, uint16_t *pin, int *pi, int *n
   return 1;
 }
 
-static uint8_t spi_rd(uint8_t reg)
+uint8_t acc_rd(uint8_t reg)
 {
   uint8_t tx[2] = { (uint8_t)(0x80u | reg), 0 }, rx[2] = {0};
   HAL_GPIO_WritePin(GPIOE, GPIO_PIN_3, GPIO_PIN_RESET);
   HAL_SPI_TransmitReceive(&hspi1, tx, rx, 2, 10);
   HAL_GPIO_WritePin(GPIOE, GPIO_PIN_3, GPIO_PIN_SET);
   return rx[1];
+}
+void acc_wr(uint8_t reg, uint8_t v)
+{
+  uint8_t tx[2] = { reg, v };
+  HAL_GPIO_WritePin(GPIOE, GPIO_PIN_3, GPIO_PIN_RESET);
+  HAL_SPI_Transmit(&hspi1, tx, 2, 10);
+  HAL_GPIO_WritePin(GPIOE, GPIO_PIN_3, GPIO_PIN_SET);
 }
 
 void board_init(void)
@@ -84,7 +91,7 @@ void board_init(void)
   hspi1.Init.FirstBit = SPI_FIRSTBIT_MSB; hspi1.Init.TIMode = SPI_TIMODE_DISABLE; hspi1.Init.CRCCalculation = SPI_CRCCALCULATION_DISABLE;
   HAL_SPI_Init(&hspi1);
   HAL_Delay(5);
-  uint8_t w = spi_rd(0x0F);
+  uint8_t w = acc_rd(0x0F);
   acc = w == 0x3F ? "LIS3DSH" : w == 0x3B ? "LIS302DL" : "aucun";
 }
 

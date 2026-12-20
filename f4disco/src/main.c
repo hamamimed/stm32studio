@@ -20,6 +20,10 @@ static void clock_168(void)
   c.SYSCLKSource = RCC_SYSCLKSOURCE_PLLCLK; c.AHBCLKDivider = RCC_SYSCLK_DIV1;
   c.APB1CLKDivider = RCC_HCLK_DIV4; c.APB2CLKDivider = RCC_HCLK_DIV2;          /* 42 / 84 MHz */
   if (HAL_RCC_ClockConfig(&c, FLASH_LATENCY_5) != HAL_OK) for (;;) {}
+  /* PLLI2S : 1 MHz x 258 / 3 = 86 MHz pour I2S2 (micro, 1,024 MHz) et I2S3 (casque, 48 kHz) */
+  RCC_PeriphCLKInitTypeDef p = {0};
+  p.PeriphClockSelection = RCC_PERIPHCLK_I2S; p.PLLI2S.PLLI2SN = 258; p.PLLI2S.PLLI2SR = 3;
+  HAL_RCCEx_PeriphCLKConfig(&p);
   __HAL_FLASH_PREFETCH_BUFFER_ENABLE(); __HAL_FLASH_INSTRUCTION_CACHE_ENABLE(); __HAL_FLASH_DATA_CACHE_ENABLE();
 }
 
@@ -31,6 +35,7 @@ int main(void)
   HAL_Init();
   clock_168();
   board_init();
+  audio_init();
   /* petit salut : les 4 LED s'allument tour à tour */
   for (int k = 0; k < 4; k++) { led_set(k, 1); HAL_Delay(80); led_set(k, 0); }
   USBD_Init(&hUsb, &FS_Desc, DEVICE_FS);
@@ -41,7 +46,8 @@ int main(void)
   for (;;) {
     uint32_t now = HAL_GetTick();
     proto_poll();
-    if (now != last) { last = now; btn_poll(now); }
+    if (now != last) { last = now; btn_poll(now); io_poll_ms(now); io_adc_poll(now); acc_poll(now); }
+    mic_poll(now);
     cdc_poll();
   }
 }

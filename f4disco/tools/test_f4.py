@@ -4,8 +4,10 @@ Brancher la prise micro-USB CN5 de la STM32F4DISCOVERY sur le PC (la carte alime
     python test_f4.py            (cherche le port 0483:5740 tout seul)
     python test_f4.py COM12      (port donné)
     python test_f4.py --btn      (attend aussi un appui sur le bouton bleu)
+    python test_f4.py --son      (joue aussi une gamme de 4 s en PCM 16 kHz sur le casque de la F4)
+Version 2 du script (protocole v2, firmware F4 n° 3).
 """
-import sys, time
+import sys, time, math, struct
 import serial
 from serial.tools import list_ports
 
@@ -41,7 +43,7 @@ def main():
         return lines
 
     print("port", port)
-    ask("!HELLO", "$HELLO F4DISCO v1")
+    ask("!HELLO", "$HELLO F4DISCO v2")
     ask("!PING", "$PONG")
     for k, nom in enumerate(["verte", "orange", "rouge", "bleue"]):
         ask("!LED %d 1" % k, "$LED %d 1" % k); time.sleep(0.25)
@@ -54,6 +56,20 @@ def main():
     ask("!LED 7 1", "$ERR")
     ask("!TRUC", "$ERR commande inconnue")
     ask("ligne sans point d'exclamation")          # ignorée : pas de réponse attendue
+    # étape 2 : broches, mesures, calcul, son
+    ask("!DOUT PD0 1", "$DOUT PD0 1"); ask("!DOUT PD0 0", "$DOUT PD0 0")
+    ask("!DOUT PD12 1", "$ERR broche occupee PD12"); ask("!DOUT PZ9 1", "$ERR broche inconnue")
+    ask("!DIN PE5 UP", "$DIN PE5 1"); ask("!DIN PE6 DOWN", "$DIN PE6 0")
+    ask("!ADC PC1", "$ADC PC1"); ask("!ADC PD1", "$ERR PD1 sans ADC")
+    ask("!PWM PB4 1000 25", "$PWM PB4 1000 25"); ask("!PWM PB0 50 10", "$ERR PB0 : TIM3 deja a 1000 Hz")
+    ask("!SERVO PE9 90", "$SERVO PE9 90"); ask("!SERVO PE9 OFF", "$SERVO PE9 OFF"); ask("!PWM PB4 0", "$PWM PB4 0")
+    ask("!ACC", "$ACC")
+    ask("!MIC 100", "$OK MIC 100"); ask("!MIC 0", "$MIC OFF", wait=0.3)
+    ask("!CALC 1 sqrt(3^2+4^2)", "$CALC 1 5"); ask("!CALC 2 x=2 a=3 x*a+sin(pi/2)", "$CALC 2 7")
+    ask("!CALC 3 2+*3", "$ERR CALC 3 formule invalide")
+    ask("!GEO 4 10 20 9.81", "$GEO 4 2.019"); ask("!GEO 5 2 3 4", "$GEO 5 5 6")
+    ask("!VOL 60", "$VOL 60"); ask("!TONE 880 150 50", "$TONE 880 150 50")
+    ask("!PCMD 0", "$PCMD")
     ask("!STOP", "$OK STOP")
     # débit : 200 PING de suite
     t0 = time.time(); s.write(b"".join(b"!PING\n" for _ in range(200))); n = 0; buf = b""
@@ -69,6 +85,29 @@ def main():
                 if v in buf: seen.add(v)
         print("bouton :", "appui et relachement vus" if len(seen) == 2 else "vu : %s" % sorted(seen))
         ok += len(seen) == 2; fail += len(seen) != 2
+    if "--son" in sys.argv:                   # gamme de do à do, 16 kHz mono, avec le crédit $PCMD
+        sr = 16000; smp = []
+        for f in (262, 294, 330, 349, 392, 440, 494, 523):
+            n = sr // 2; smp += [int(12000 * min(1, i / 400, (n - i) / 400) * math.sin(2 * math.pi * f * i / sr)) for i in range(n)]
+        data = struct.pack("<%dh" % len(smp), *smp); pos = 0; credit = 0; pend = []; buf = b""; under = None
+        s.write(b"!PCM 16000\n"); t0 = time.time()
+        while time.time() - t0 < 10:
+            buf += s.read(256)
+            while b"\n" in buf:
+                l, buf = buf.split(b"\n", 1); l = l.decode(errors="replace").strip()
+                if l.startswith("$PCM 16000 "): credit = int(l.split()[2])
+                elif l.startswith("$PCMD "):
+                    if pend: pend.pop(0)
+                    credit = int(l.split()[1]) - sum(pend)
+                elif l.startswith("$PCM 0 sous-alim"): under = int(l.split()[3])
+            if under is not None: break
+            if pos < len(data) and credit >= 256 and len(pend) < 32:
+                n = min(1024, credit & ~1, len(data) - pos)
+                s.write(b"!PCMD %d\n" % n + data[pos:pos + n]); pos += n; credit -= n; pend.append(n)
+            elif pos >= len(data) and not pend and time.time() - t0 > 4.8: s.write(b"!PCM 0\n"); pend.append(-1)
+        good = pos == len(data) and under is not None and under <= 1
+        print("son PCM : %d octets envoyes, sous-alimentations %s -> %s" % (pos, under, "OK" if good else "ERREUR"))
+        ok += good; fail += not good
     print("\n%d OK, %d erreurs" % (ok, fail))
     return 0 if not fail else 1
 

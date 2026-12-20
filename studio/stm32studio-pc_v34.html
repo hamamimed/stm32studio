@@ -125,7 +125,7 @@ button.on{background:var(--acc);color:#000;border-color:var(--acc)}
   <button id="bSave">Enregistrer</button>
   <button id="bEsp" title="Programmer l'ESP32 (coprocesseur) ou l'ESP8266 (pont OBD) : par la carte (branché sur CN13) ou directement (branché sur ce PC)">📡 ESP</button>
   <button id="bApps" title="Installer toutes les applications (menu, voiture, géométrie et ses 10 onglets, chrono, conso, trajets, MP3, radio, vidéo, photos, dictaphone, horloge, calculatrice, oscilloscope, dessin, jeux…) dans la flash de la carte, avec un menu pour passer de l'une à l'autre">📲 Applis carte</button>
-  <select id="bEx" title="Projets exemples"><option value="">📚 Exemples…</option><option value="calc">Calculatrice scientifique + courbes</option><option value="oscillo">Oscilloscope du micro</option><option value="media">Lecteur multimédia (MP3 + vidéo)</option><option value="car">Tableau de bord voiture (OBD-II, Renault Symbol)</option><option value="menu">Menu des applications</option><option value="mp3app">Appli Lecteur MP3</option><option value="videoapp">Appli Lecteur vidéo</option><option value="demo">Démo marche / arrêt</option><option value="chute">Appli : Chute libre (bloc Formules)</option><option value="app:chrono">Appli : Chrono 0-100 / 100-0</option><option value="app:conso">Appli : Consommation et coût</option><option value="app:trajets">Appli : Journal de trajets</option><option value="app:photos">Appli : Visionneuse photos</option><option value="app:dicta">Appli : Dictaphone</option><option value="app:radio">Appli : Radio Internet</option><option value="app:horloge">Appli : Horloge, chrono, minuteur</option><option value="app:dessin">Appli : Dessin tactile</option><option value="app:snake">Appli : Snake</option><option value="app:morpion">Appli : Morpion</option><option value="app:briques">Appli : Casse-briques</option></select>
+  <select id="bEx" title="Projets exemples"><option value="">📚 Exemples…</option><option value="calc">Calculatrice scientifique + courbes</option><option value="oscillo">Oscilloscope du micro</option><option value="media">Lecteur multimédia (MP3 + vidéo)</option><option value="car">Tableau de bord voiture (OBD-II, Renault Symbol)</option><option value="menu">Menu des applications</option><option value="mp3app">Appli Lecteur MP3</option><option value="videoapp">Appli Lecteur vidéo</option><option value="demo">Démo marche / arrêt</option><option value="chute">Appli : Chute libre (bloc Formules)</option><option value="f4">Appli : coprocesseur F4DISCOVERY</option><option value="app:chrono">Appli : Chrono 0-100 / 100-0</option><option value="app:conso">Appli : Consommation et coût</option><option value="app:trajets">Appli : Journal de trajets</option><option value="app:photos">Appli : Visionneuse photos</option><option value="app:dicta">Appli : Dictaphone</option><option value="app:radio">Appli : Radio Internet</option><option value="app:horloge">Appli : Horloge, chrono, minuteur</option><option value="app:dessin">Appli : Dessin tactile</option><option value="app:snake">Appli : Snake</option><option value="app:morpion">Appli : Morpion</option><option value="app:briques">Appli : Casse-briques</option></select>
   <input type="file" id="fOpen" accept=".json" hidden>
   <span class="sep"></span>
   <button id="bSim" title="Simulation sur le PC">▶ Simuler</button>
@@ -530,6 +530,34 @@ D('F4_LED',{cat:'F4DISCOVERY',label:'LED de la F4',ins:['IN'],props:[{k:'led',l:
 D('F4_BTN',{cat:'F4DISCOVERY',label:'Bouton bleu de la F4',outs:['Q'],simIn:'bool',sub:()=>'PA0 · double-clic pour appuyer',
   sim:(i,s,p,c,b)=>[b.simv?1:0],
   c:(I,O)=>`${O[0]} = 0; /* F4DISCOVERY : firmware STM32 Studio seulement */`});
+const F4FREE='PA1 PA2 PA3 PA8 PA15 PB0 PB1 PB4 PB5 PB7 PB8 PB11 PB12 PB13 PB14 PB15 PC1 PC2 PC4 PC5 PC6 PC8 PC9 PC11 PC13 PD0 PD1 PD2 PD3 PD6 PD7 PD8 PD9 PD10 PD11 PE2 PE4 PE5 PE6 PE7 PE8 PE9 PE10 PE11 PE12 PE13 PE14 PE15'.split(' ');
+const F4ADC='PA1 PA2 PA3 PB0 PB1 PC1 PC2 PC4 PC5'.split(' ');
+const F4PWM='PA1 PA2 PA3 PA15 PB0 PB1 PB4 PB5 PB7 PB8 PB14 PB15 PC6 PC8 PC9 PE5 PE6 PE9 PE11 PE13 PE14'.split(' ');
+const F4NOTE='Firmware STM32 Studio seulement (coprocesseur F4DISCOVERY sur CN13)';
+const f4pin=(o,d)=>({k:'pin',l:'Broche de la F4',t:'sel',o,d});
+D('F4_DOUT',{cat:'F4DISCOVERY',label:'Sortie TOR de la F4',ins:['IN'],props:[f4pin(F4FREE,'PD0')],sub:p=>p.pin,
+  sim:(i,s)=>{s.st=on(i[0])?'● 1 (F4 simulée)':'○ 0';return[]}, c:()=>`/* ${F4NOTE} */`});
+D('F4_DIN',{cat:'F4DISCOVERY',label:'Entrée TOR de la F4',outs:['Q'],simIn:'bool',props:[f4pin(F4FREE,'PE5'),{k:'pull',l:'Résistance',t:'sel',o:['none','up','down'],d:'up'}],
+  sub:p=>p.pin+' · '+p.pull+' · double-clic pour changer', sim:(i,s,p,c,b)=>[b.simv?1:0], c:(I,O)=>`${O[0]} = 0; /* ${F4NOTE} */`});
+D('F4_ADC',{cat:'F4DISCOVERY',label:'Entrée analogique de la F4',outs:['Brut'],simIn:'num',props:[f4pin(F4ADC,'PC1'),{k:'per',l:'Période de mesure (ms)',t:'num',d:100}],
+  sub:p=>p.pin+' · 0..4095 (3 V)', sim:(i,s,p,c,b)=>[b.simv!=null&&b.simv!==''?+b.simv:Math.round(2048+1500*Math.sin(c.now/1300))], c:(I,O)=>`${O[0]} = 0; /* ${F4NOTE} */`});
+D('F4_PWM',{cat:'F4DISCOVERY',label:'PWM de la F4',ins:['%'],props:[f4pin(F4PWM,'PB4'),{k:'hz',l:'Fréquence (Hz)',t:'num',d:1000}],
+  sub:p=>p.pin+' · '+p.hz+' Hz (une fréquence par timer)', sim:(i,s)=>{s.st='rapport '+Math.max(0,Math.min(100,i[0])).toFixed(1)+' %';return[]}, c:()=>`/* ${F4NOTE} */`});
+D('F4_SERVO',{cat:'F4DISCOVERY',label:'Servo de la F4',ins:['angle'],props:[f4pin(F4PWM,'PE9')],
+  sub:p=>p.pin+' · 0..180° (50 Hz)', sim:(i,s)=>{s.st=Math.max(0,Math.min(180,i[0])).toFixed(0)+'°';return[]}, c:()=>`/* ${F4NOTE} */`});
+D('F4_ACCEL',{cat:'F4DISCOVERY',label:'Accéléromètre de la F4',outs:['x mg','y mg','z mg'],props:[{k:'per',l:'Période (ms)',t:'num',d:50}],
+  sub:p=>'LIS3DSH / LIS302DL · '+p.per+' ms', sim:(i,s,p,c)=>{const t=c.now/1000;return[Math.round(400*Math.sin(t*1.3)),Math.round(300*Math.sin(t*0.9+1)),Math.round(1000-150*Math.abs(Math.sin(t*0.7)))]},
+  c:(I,O)=>`${O[0]} = ${O[1]} = ${O[2]} = 0; /* ${F4NOTE} */`});
+D('F4_MIC',{cat:'F4DISCOVERY',label:'Micro de la F4 (niveau)',outs:['dB'],simIn:'num',props:[{k:'per',l:'Période (ms)',t:'num',d:100}],
+  sub:p=>'MP45DT02 · dB approximatifs', sim:(i,s,p,c,b)=>[b.simv!=null&&b.simv!==''?+b.simv:Math.round(72+10*Math.abs(Math.sin(c.now/700))*Math.random())], c:(I,O)=>`${O[0]} = 0; /* ${F4NOTE} */`});
+D('F4_TONE',{cat:'F4DISCOVERY',label:'Bip sur le casque de la F4',ins:['GO','Hz'],
+  props:[{k:'freq',l:'Fréquence (Hz) si l\'entrée Hz vaut 0',t:'num',d:880},{k:'dur',l:'Durée (ms)',t:'num',d:150},{k:'vol',l:'Volume (0..100)',t:'num',d:60}],
+  sub:p=>p.freq+' Hz · '+p.dur+' ms · CS43L22',
+  sim:(i,s,p,c,b)=>{const x=on(i[0]);if(x&&!s.p){s.a=1;s.t=c.now;s.f=i[1]||+p.freq}s.p=x;if(s.a&&c.now-s.t>=+p.dur)s.a=0;simVoice(b.id,s.f||+p.freq,+p.vol,!!s.a);s.st=s.a?'♪ bip F4':'';return[]},
+  c:()=>`/* ${F4NOTE} */`});
+D('F4_CALC',{cat:'F4DISCOVERY',label:'Formule calculée par la F4',ins:['x','a','b'],outs:['y','OK'],props:[{k:'expr',l:'Formule (variables x, a, b)',t:'text',d:'sqrt(x^2+a^2)'}],
+  sub:p=>p.expr+' · sur la F4', sim:(i,s,p)=>{const y=exprEval(exprC(p.expr),i[0],i[1],i[2]);return isFinite(y)?[y,1]:[0,0]},
+  c:(I,O)=>`${O[0]} = 0; ${O[1]} = 0; /* ${F4NOTE} */`});
 D('GOTO_APP',{cat:'Programmes',label:'Aller au programme',ins:['GO'],
   props:[{k:'file',l:'Programme à lancer (.stp)',t:'sel',o:[['1:/apps/menu.stp','Menu'],['1:/apps/calc.stp','Calculatrice'],['1:/apps/mp3.stp','Lecteur MP3'],['1:/apps/video.stp','Lecteur vidéo'],['1:/apps/oscillo.stp','Oscilloscope'],['1:/apps/voiture.stp','Tableau de bord voiture'],['1:/apps/demo.stp','Démo']],d:'1:/apps/menu.stp'}],
   sub:p=>p.file.split('/').pop(),
@@ -1385,6 +1413,13 @@ function fwParams(b,widx){const p=b.p,d=[0,0,0,0,'',''];
     case'ODOMETER':d[0]=+p.km0||0;d[4]=clean(p.file,63);break;
     case'GOTO_APP':d[4]=clean(p.file,63);break;
     case'F4_LED':d[0]=+p.led||0;break;
+    case'F4_DOUT':case'F4_SERVO':d[0]=PIDX(p.pin[1]);d[1]=+p.pin.slice(2);break;
+    case'F4_DIN':d[0]=PIDX(p.pin[1]);d[1]=+p.pin.slice(2);d[2]={none:0,up:1,down:2}[p.pull]||0;break;
+    case'F4_ADC':d[0]=PIDX(p.pin[1]);d[1]=+p.pin.slice(2);d[2]=Math.max(10,p.per|0);break;
+    case'F4_PWM':d[0]=PIDX(p.pin[1]);d[1]=+p.pin.slice(2);d[2]=Math.max(1,Math.min(65000,p.hz|0));break;
+    case'F4_ACCEL':case'F4_MIC':d[0]=Math.max(10,p.per|0);break;
+    case'F4_TONE':d[0]=+p.freq;d[1]=+p.dur;d[2]=+p.vol;break;
+    case'F4_CALC':d[4]=clean(p.expr,63);break;
     case'MP3_PLAY':case'VIDEO_PLAY':d[0]=p.src?(widx[p.src]??-1):-1;d[1]=p.loop==='oui'?1:0;d[2]=p.pos?(widx[p.pos]??-1):-1;d[4]=clean(p.file,63);break;
     case'SD_LOG':d[4]=clean(/^(\/|\d:)/.test(p.file)?p.file:'/'+p.file,39);break;
     default:if(DEFS[b.type]?.gf!==undefined)d[0]=DEFS[b.type].gf;   /* blocs Formules : type GEOF, n0 = n° de formule */
@@ -1811,6 +1846,30 @@ function exampleChute(){
   const lt=a('HMI_LABEL',1540,460,{w:'lt',pre:'t = ',suf:' s',dec:'2'}),ly=a('HMI_LABEL',1540,560,{w:'ly',pre:'hauteur = ',suf:' m',dec:'1'}),lv=a('HMI_LABEL',1540,660,{w:'lv',pre:'v = ',suf:' m/s',dec:'1'}),led=a('HMI_LED',1100,460,{w:'ledSol'});
   w(tt,0,lt,0);w(y,0,ly,0);w(v,0,lv,0);w(sol,0,led,0);
 }
+/* appli F4DISCOVERY : accéléromètre (3 barres), micro, bouton bleu, 4 LED, bip sur le casque de la F4 */
+function exampleF4(){
+  newProject();P.screen.bg='#0d1420';
+  const B='#1e88e5',T='#ffffff',M='#a9b2c0';
+  P.widgets=[{id:'titre',type:'label',x:10,y:4,w:320,h:26,text:'Coprocesseur F4DISCOVERY',color:'#64b5f6',font:20},
+    {id:'lacc',type:'label',x:10,y:36,w:300,h:20,text:'Accelerometre (mg)',color:M,font:14},
+    {id:'bx',type:'bar',x:40,y:62,w:220,h:22,color:'#e53935',min:-2000,max:2000,value:0},{id:'tx',type:'label',x:10,y:62,w:28,h:22,text:'X',color:T,font:14},{id:'vx',type:'label',x:266,y:62,w:70,h:22,text:'0',color:T,font:14},
+    {id:'by',type:'bar',x:40,y:92,w:220,h:22,color:'#43a047',min:-2000,max:2000,value:0},{id:'ty',type:'label',x:10,y:92,w:28,h:22,text:'Y',color:T,font:14},{id:'vy',type:'label',x:266,y:92,w:70,h:22,text:'0',color:T,font:14},
+    {id:'bz',type:'bar',x:40,y:122,w:220,h:22,color:B,min:-2000,max:2000,value:0},{id:'tz',type:'label',x:10,y:122,w:28,h:22,text:'Z',color:T,font:14},{id:'vz',type:'label',x:266,y:122,w:70,h:22,text:'0',color:T,font:14},
+    {id:'lmic',type:'label',x:10,y:156,w:300,h:20,text:'Micro : 0 dB',color:M,font:14},
+    {id:'bmic',type:'bar',x:40,y:180,w:296,h:18,color:'#ab47bc',min:40,max:110,value:40},
+    {id:'ledb',type:'led',x:350,y:62,w:24,h:24,color:'#2196f3'},{id:'lbtn',type:'label',x:380,y:64,w:96,h:22,text:'bouton bleu',color:M,font:14},
+    {id:'bip',type:'button',x:350,y:104,w:124,h:40,text:'Bip',color:'#ef6c00',font:20},
+    {id:'l0',type:'switch',x:20,y:224,w:60,h:30,color:'#43a047'},{id:'l1',type:'switch',x:130,y:224,w:60,h:30,color:'#fb8c00'},
+    {id:'l2',type:'switch',x:240,y:224,w:60,h:30,color:'#e53935'},{id:'l3',type:'switch',x:350,y:224,w:60,h:30,color:'#1e88e5'},
+    {id:'tl',type:'label',x:20,y:204,w:440,h:18,text:'LED de la F4 : verte, orange, rouge, bleue',color:M,font:12}];
+  const a=(t,x,y,p)=>addBlock(t,x,y,p),w=(b,o,c,i)=>P.wires.push({f:b.id,o,t:c.id,i});
+  const acc=a('F4_ACCEL',20,40,{per:50});
+  [['bx','vx'],['by','vy'],['bz','vz']].forEach(([bar,lab],k)=>{const g=a('HMI_BAR',260,40+k*110,{w:bar}),l=a('HMI_LABEL',480,40+k*110,{w:lab,pre:'',suf:'',dec:'0'});w(acc,k,g,0);w(acc,k,l,0)});
+  const mic=a('F4_MIC',20,380,{per:100}),bm=a('HMI_BAR',260,380,{w:'bmic'}),lm=a('HMI_LABEL',480,380,{w:'lmic',pre:'Micro : ',suf:' dB',dec:'0'});w(mic,0,bm,0);w(mic,0,lm,0);
+  const btn=a('F4_BTN',20,500),led=a('HMI_LED',260,500,{w:'ledb'});w(btn,0,led,0);
+  const bip=a('HMI_BTN',20,600,{w:'bip'}),tone=a('F4_TONE',260,600,{freq:880,dur:150,vol:60});w(bip,0,tone,0);
+  [0,1,2,3].forEach(k=>{const s=a('HMI_SWITCH',20,720+k*90,{w:'l'+k}),l=a('F4_LED',260,720+k*90,{led:String(k)});w(s,0,l,0)});
+}
 function addHome(){
   P.widgets.push({id:'menu',type:'button',x:414,y:2,w:62,h:28,text:'Menu',color:'#455a64',font:14});
   const b=addBlock('HMI_BTN',20,600,{w:'menu'}),g=addBlock('GOTO_APP',240,600,{file:'1:/apps/menu.stp'});
@@ -1820,14 +1879,14 @@ function exampleMenu(){
   newProject();P.screen.bg='#0e1116';
   const apps=[['voiture','Voiture','#ef6c00'],['chrono','0-100','#0277bd'],['conso','Conso','#00897b'],['trajets','Trajets','#f57c00'],['mp3','MP3','#8e24aa'],['radio','Radio','#6a1b9a'],
     ['video','Video','#5e35b1'],['photos','Photos','#1e88e5'],['dicta','Dicta','#c62828'],['horloge','Horloge','#0288d1'],['calc','Calcul','#26a69a'],['oscillo','Oscillo','#ad1457'],
-    ['dessin','Dessin','#d81b60'],['snake','Snake','#43a047'],['morpion','Morpion','#3949ab'],['briques','Briques','#ef6c00'],['esp32','ESP32','#00838f'],['demo','Demo','#546e7a']];
+    ['dessin','Dessin','#d81b60'],['snake','Snake','#43a047'],['morpion','Morpion','#3949ab'],['briques','Briques','#ef6c00'],['esp32','ESP32','#00838f'],['f4','F4','#1e88e5'],['demo','Demo','#546e7a']];
   /* groupe Géométrie : l'appli complète et ses 10 onglets, chacun une appli à part */
   const geo=[['geo','Geo (tout)','#558b2f'],['cercle','Cercle','#7cb342'],['triangle','Triangle','#7cb342'],['trigo','Trigo','#7cb342'],['theoremes','Theoreme','#7cb342'],['courbes','Courbes','#7cb342'],
     ['integrale','Integrale','#7cb342'],['piston','Piston','#7cb342'],['elec','Electricite','#7cb342'],['forces','Forces','#7cb342'],['probas','Probas','#7cb342'],['chute','Chute','#ef6c00']];
   P.widgets=[{id:'titre',type:'label',x:10,y:6,w:400,h:26,text:'STM32 Studio - applications',color:'#ffffff',font:20},
     {id:'g_geo',type:'rect',x:1,y:176,w:478,h:96,color:'#1b2a12',radius:6,border:1,bcolor:'#7cb342'}];
-  const at=(i,y0)=>({x:4+(i%6)*79,y:y0+Math.floor(i/6)*47,w:76,h:44});
-  apps.forEach(([k,t,c],i)=>P.widgets.push({id:'b_'+k,type:'button',...at(i,36),text:t,color:c,font:14}));
+  const at=(i,y0)=>({x:4+(i%6)*79,y:y0+Math.floor(i/6)*47,w:76,h:44}),at7=i=>({x:3+(i%7)*68,y:36+Math.floor(i/7)*47,w:65,h:44});
+  apps.forEach(([k,t,c],i)=>P.widgets.push({id:'b_'+k,type:'button',...at7(i),text:t,color:c,font:14}));
   geo.forEach(([k,t,c],i)=>P.widgets.push({id:'b_'+k,type:'button',...at(i,180),text:t,color:c,font:14}));
   [...apps,...geo].forEach(([k],i)=>{const b=addBlock('HMI_BTN',20,40+i*90,{w:'b_'+k}),g=addBlock('GOTO_APP',240,40+i*90,{file:'1:/apps/'+k+'.stp'});P.wires.push({f:b.id,o:0,t:g.id,i:0})});
 }
@@ -1880,7 +1939,7 @@ function exampleBuiltin(k){
   P.widgets=[{id:'titre',type:'label',x:8,y:4,w:380,h:26,text:a[1].normalize('NFD').replace(/[\u0300-\u036f]/g,''),color:'#ffffff',font:20},
     {id:'appli',type:'app',x:0,y:32,w:480,h:240,color:{chrono:'#29b6f6',conso:'#26a69a',trajets:'#ffa726',photos:'#42a5f5',dicta:'#ef5350',radio:'#ab47bc',horloge:'#29b6f6',dessin:'#ec407a',snake:'#66bb6a',morpion:'#5c6bc0',briques:'#ffa726'}[k]||'#29b6f6',font:14,value:2,text:k==='conso'?'conso cyl=1.4 prix=2.525':k}];
 }
-const APPS=[['menu','Menu',exampleMenu],['chute','Chute libre',exampleChute],['calc','Calculatrice',exampleCalc],['mp3','Lecteur MP3',exampleMp3App],['video','Lecteur vidéo',exampleVideoApp],['oscillo','Oscilloscope',exampleOscillo],['voiture','Tableau de bord voiture',exampleCar],['demo','Démo',demo],...BAPPS.map(a=>[a[0],a[1],()=>exampleBuiltin(a[0])])];
+const APPS=[['menu','Menu',exampleMenu],['chute','Chute libre',exampleChute],['f4','Coprocesseur F4DISCOVERY',exampleF4],['calc','Calculatrice',exampleCalc],['mp3','Lecteur MP3',exampleMp3App],['video','Lecteur vidéo',exampleVideoApp],['oscillo','Oscilloscope',exampleOscillo],['voiture','Tableau de bord voiture',exampleCar],['demo','Démo',demo],...BAPPS.map(a=>[a[0],a[1],()=>exampleBuiltin(a[0])])];
 async function installApps(){
   if(!writer&&!netBase()){toast('Connecte d\'abord la carte (🔌 USB ou réseau)');return}
   if(!confirm('Installer les '+APPS.length+' applications dans la flash de la carte (1:/apps) ?\n\n'+APPS.map(a=>a[1]).join(', ')+'.\nChaque application a un bouton « Menu » en haut à droite.\nLes applis voiture utilisent le pont ESP8266 (à changer dans l\'appli si besoin).'))return;
@@ -1901,7 +1960,7 @@ async function installApps(){
 }
 $('bEx').onchange=e=>{const v=e.target.value;e.target.value='';if(!v)return;
   if(P.blocks.length&&!window.confirm('Remplacer le projet courant par cet exemple ?'))return;
-  if(simOn)toggleSim();if(v.startsWith('app:')){exampleBuiltin(v.slice(4));sel=null;view={x:20,y:20,s:1};init();toast('Appli chargée : envoie-la sur la carte');return}({calc:exampleCalc,oscillo:exampleOscillo,media:exampleMedia,demo:demo,menu:exampleMenu,mp3app:exampleMp3App,videoapp:exampleVideoApp,car:exampleCar,chute:exampleChute})[v]();sel=null;view={x:20,y:20,s:1};init();
+  if(simOn)toggleSim();if(v.startsWith('app:')){exampleBuiltin(v.slice(4));sel=null;view={x:20,y:20,s:1};init();toast('Appli chargée : envoie-la sur la carte');return}({calc:exampleCalc,oscillo:exampleOscillo,media:exampleMedia,demo:demo,menu:exampleMenu,mp3app:exampleMp3App,videoapp:exampleVideoApp,car:exampleCar,chute:exampleChute,f4:exampleF4})[v]();sel=null;view={x:20,y:20,s:1};init();
   toast(v==='calc'?'Exemple chargé : tape une formule, = calcule, Tracer dessine la courbe (▶ Simuler pour essayer)':'Exemple chargé');
   if(v==='calc')showTab('vScreen')};
 

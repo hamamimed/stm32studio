@@ -19,6 +19,7 @@
  *   @PROG                    affiche le programme enregistré
  *   @F...                    explorateur microSD (voir sdfs.c)
  *   @F4 <ligne>              ligne brute vers le coprocesseur STM32F4DISCOVERY (CN13), réponses « @I F4 : … »
+ *   @F4PCM [fichier.wav]     joue un WAV 16 bits (mono/stéréo, 8 à 48 kHz) sur le casque de la F4 ; sans fichier : arrêt
  * Carte -> PC :
  *   @I ...  info   @OK ...  @ERR ...  @W ... avertissement
  *   @D id.k=v id.k=v ...     valeurs des sorties (debug live)
@@ -54,7 +55,8 @@
   X(FORMULA,3,1) X(EVAL,2,1) X(PLOT,3,1) X(CHART_ADD,2,0) X(GEOF,3,2) X(GEO_READ,1,2) \
   X(MP3_PLAY,3,2) X(VIDEO_PLAY,2,2) \
   X(OBD,0,2) X(ODOMETER,1,2) X(GOTO_APP,1,0) \
-  X(F4_LED,1,0) X(F4_BTN,0,1)
+  X(F4_LED,1,0) X(F4_BTN,0,1) X(F4_DOUT,1,0) X(F4_DIN,0,1) X(F4_ADC,0,1) X(F4_PWM,1,0) X(F4_SERVO,1,0) \
+  X(F4_ACCEL,0,3) X(F4_MIC,0,1) X(F4_TONE,2,0) X(F4_CALC,3,2)
 #define X_ENUM(n,i,o) T_##n,
 #define X_NAME(n,i,o) #n,
 #define X_IN(n,i,o)   i,
@@ -76,7 +78,7 @@ typedef struct {
   int8_t ex;                    /* formule compilée (pool), -1 = aucune */
   uint32_t t; int32_t cv; uint8_t a, p;
   float last;
-  float out[2];
+  float out[3];                 /* 3 : accéléromètre de la F4 (x y z) */
 } blk_t;
 
 typedef struct {
@@ -456,6 +458,15 @@ static void make_block(char **f, int nf, int *voices)
       break;
     case T_DOUT: gpio_cfg(port, pin, GPIO_MODE_OUTPUT_PP, GPIO_NOPULL); break;
     case T_CTD: b->cv = (int32_t)b->n[0]; break;
+    /* coprocesseur F4DISCOVERY (f4link.c) : n0 = port (A = 0), n1 = broche ; b->cv = case dans f4link */
+    case T_F4_DOUT:  b->cv = f4_reg(0, port, pin, 0, NULL); break;
+    case T_F4_DIN:   b->cv = f4_reg(1, port, pin, (int)b->n[2], NULL); break;          /* n2 : 0 sans, 1 haut, 2 bas */
+    case T_F4_ADC:   b->cv = f4_reg(2, port, pin, (int)b->n[2], NULL); break;          /* n2 : période (ms) */
+    case T_F4_PWM:   b->cv = f4_reg(3, port, pin, (int)b->n[2], NULL); break;          /* n2 : fréquence (Hz) */
+    case T_F4_SERVO: b->cv = f4_reg(4, port, pin, 0, NULL); break;
+    case T_F4_CALC:  b->cv = f4_reg(5, 0, 0, 0, b->s1); break;                         /* s1 : formule */
+    case T_F4_ACCEL: f4_reg_stream((int)b->n[0], 0); break;                            /* n0 : période (ms) */
+    case T_F4_MIC:   f4_reg_stream(0, (int)b->n[0]); break;
     case T_FORMULA: case T_PLOT:
       if (b->s1[0] && nexpr < EXPR_POOL) {
         int r = expr_compile(&epool[nexpr], b->s1);
@@ -648,6 +659,15 @@ static void step(uint32_t now)
       case T_LD1: gpio_wr(8, 1, a != 0); break;
       case T_F4_LED: f4_led((int)b->n[0], a != 0); break;          /* coprocesseur F4DISCOVERY (f4link.c) */
       case T_F4_BTN: o[0] = (float)f4_btn(); break;
+      case T_F4_DOUT: f4_out((int)b->cv, a != 0); break;
+      case T_F4_PWM: case T_F4_SERVO: f4_out((int)b->cv, a); break;
+      case T_F4_DIN: case T_F4_ADC: o[0] = f4_in((int)b->cv); break;
+      case T_F4_ACCEL: f4_accel(o); break;
+      case T_F4_MIC: o[0] = f4_mic(); break;
+      case T_F4_TONE:                            /* front montant de GO ; Hz : entrée (si non nulle) ou n0 */
+        if (a != 0 && !b->p) f4_tone(c != 0 ? c : b->n[0], b->n[1], b->n[2]);
+        b->p = (a != 0); break;
+      case T_F4_CALC: f4_calc((int)b->cv, a, c, in_v(b, 2), o); break;
       case T_DOUT: gpio_wr((int)b->n[0], (int)b->n[1], (a != 0) ^ (b->n[2] != 0)); break;
       case T_HMI_LABEL:
         if ((w = wid(b->n[0], W_LABEL)) && a != b->last) {
@@ -886,6 +906,7 @@ static void command(char *l)
     say("@OK FW2 installation dans un instant", NULL);
     return;
   }
+  if (!strncmp(l, "@F4PCM", 6)) { f4_pcm_file(l + 6); return; }               /* @F4PCM fichier.wav : son vers la F4 */
   if (!strncmp(l, "@F4", 3) && (l[3] == ' ' || !l[3])) { f4_console(l + 3); return; }   /* ligne brute vers la F4DISCOVERY */
   if (l[1] == 'F') { sdfs_command(l); return; }
   if (!ui_ok && (!strncmp(l, "@P", 2) || !strncmp(l, "@S", 2) || !strncmp(l, "@R", 2) || !strncmp(l, "@E", 2) ||

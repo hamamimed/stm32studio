@@ -66,7 +66,9 @@ static void command(char *l)
 void proto_poll(void)
 {
   int ch;
-  while ((ch = cdc_getc()) >= 0) {
+  /* une réponse fait 200 octets au plus : on n'exécute une commande que si elle a la place d'être envoyée
+   * (sinon on laisse les octets dans la file de réception ; l'hôte attend, rien n'est perdu) */
+  while (cdc_tx_free() >= 256 && (ch = cdc_getc()) >= 0) {
     if (ch == '\r' || ch == '\n') { ln[ll] = 0; if (ll && ln[0] == '!') command(ln); ll = 0; continue; }
     if (ll < (int)sizeof ln - 1) ln[ll++] = (char)ch;
   }

@@ -39,6 +39,7 @@ USBD_CDC_ItfTypeDef CDC_fops = { if_init, if_deinit, if_control, if_receive, if_
 
 int cdc_connected(void) { return hUsb.dev_state == USBD_STATE_CONFIGURED; }
 uint32_t cdc_dropped(void) { return dropped; }
+int cdc_tx_free(void) { return (int)((tt + TXN - th - 1u) % TXN); }
 int cdc_getc(void)
 {
   if (rt == rh) {

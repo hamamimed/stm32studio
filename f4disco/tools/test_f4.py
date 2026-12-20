@@ -20,7 +20,7 @@ def main():
     port = args[0] if args else find_port()
     if not port:
         print("F4DISCO introuvable : aucun port 0483:5740 (CN5 branché sur le PC ?)"); return 2
-    s = serial.Serial(port, 115200, timeout=0.05)
+    s = serial.Serial(port, 115200, timeout=0.005)
     s.reset_input_buffer()
     ok = fail = 0
 
@@ -61,9 +61,9 @@ def main():
         buf += s.read(4096); n = buf.count(b"$PONG")
     print("200 PING -> %d reponses en %.0f ms" % (n, (time.time() - t0) * 1000)); ok += n == 200; fail += n != 200
     if "--btn" in sys.argv:
-        print("Appuyez sur le bouton bleu de la F4 (10 s)...")
+        print("Appuyez sur le bouton bleu de la F4 (45 s, LED rouge allumee)..."); s.write(b"!LED 2 1\n")
         t0 = time.time(); buf = b""; seen = set()
-        while time.time() - t0 < 10 and len(seen) < 2:
+        while time.time() - t0 < 45 and len(seen) < 2:
             buf += s.read(256)
             for v in (b"$BTN 1", b"$BTN 0"):
                 if v in buf: seen.add(v)

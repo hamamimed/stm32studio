@@ -14,7 +14,7 @@ branché par sa prise micro-USB **CN5** sur la prise **CN13** de la 32F746GDISCO
 
 | Commande | Réponse | Rôle |
 |---|---|---|
-| `!HELLO` | `$HELLO F4DISCO v1 fw=1 acc=LIS3DSH` | présentation : version du protocole (`v1`), du firmware (`fw=1`), accéléromètre détecté par WHO_AM_I (`LIS3DSH`, `LIS302DL` ou `aucun`) |
+| `!HELLO` | `$HELLO F4DISCO v1 fw=2 acc=LIS3DSH` | présentation : version du protocole (`v1`), du firmware (`fw=1`), accéléromètre détecté par WHO_AM_I (`LIS3DSH`, `LIS302DL` ou `aucun`) |
 | `!PING` | `$PONG ms` | temps depuis le démarrage de la F4, en ms |
 | `!LED n v` | `$LED n v` | LED `n` : `0` verte PD12, `1` orange PD13, `2` rouge PD14, `3` bleue PD15 (ou `V`/`G`, `O`, `R`, `B`) ; `v` = `0`, `1` ou `T` (inverser) |
 | `!LEDS [m]` | `$LEDS m` | les 4 LED d'un coup (masque 0 à 15, bit n = LED n) ; sans argument : lecture |
@@ -41,7 +41,7 @@ PD0 à PD3, PD6 à PD11, PE2, PE4 à PE15.
 
 ## Côté F746 (firmware 4.10)
 
-* `@USB` : état de CN13 et ligne `@I F4 : presente (F4DISCO v1 fw=1 acc=…), bouton 0, LED 0000, …`.
+* `@USB` : état de CN13 et ligne `@I F4 : presente (F4DISCO v1 fw=2 acc=…), bouton 0, LED 0000, …`.
 * `@F4 <ligne>` : envoie une ligne brute (ex. `@F4 !LED 1 1`) ; les réponses s'affichent pendant 1,5 s (`@I F4 : $…`).
 * Blocs : `F4_LED` (n0 = n° de LED, entrée IN), `F4_BTN` (sortie Q). La F746 n'envoie `!LED` que si la valeur change.
 * F4 absente : les blocs donnent 0 et la console reçoit `@W F4 absente …` (au plus toutes les 30 s).

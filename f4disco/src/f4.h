@@ -3,7 +3,7 @@
 #define F4_H
 #include "stm32f4xx_hal.h"
 #define F4_PROTO 1                           /* version du protocole (dans $HELLO) */
-#define F4_FW    1                           /* version du firmware (fichier f4disco_fw_v1.bin) */
+#define F4_FW    2                           /* version du firmware (fichier f4disco_fw_v2.bin) */
 
 /* board.c */
 void board_init(void);
